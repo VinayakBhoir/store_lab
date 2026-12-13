@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_forms.html" as ui %}
+{% block content %}
+<h1>Products</h1>
+<p><a href="{{ url_for('products.create') }}">Create product</a></p>
+<form method="post" action="{{ url_for('products.seed') }}"><button>Add test seed data</button></form>
+<form class="grid">
+  {{ ui.text("q", "Search name, code, SKU or barcode", request.args.get("q")) }}
+  {{ ui.select("category_id", "Category", categories, request.args.get("category_id"), "All") }}
+  {{ ui.select("status", "Status", [("ACTIVE","Active"),("DISCONTINUED","Discontinued"),("ARCHIVED","Archived")], request.args.get("status"), "All") }}
+  {{ ui.select("sort", "Sort by", [("name","Name"),("newest","Newest"),("price","Price")], request.args.get("sort"), "Name") }}
+  <button>Apply</button>
+</form>
+{% if rows %}<div class="scroll"><table>
+  <tr><th>Product</th><th>Code</th><th>Category</th><th>Variants</th><th>Lowest price</th><th>Status</th></tr>
+  {% for r in rows %}<tr><td><a href="{{ url_for('products.detail', pid=r.product_id) }}">{{ r.product_name or "(no name)" }}</a></td>
+  <td>{{ r.product_code or "" }}</td><td>{{ r.category_name }}</td><td>{{ r.variants }}</td>
+  <td>{{ r.price | rupees if r.price is number else r.price }}</td><td>{{ r.status }}</td></tr>{% endfor %}
+</table></div>{% else %}<p>No products match. Add seed data, then create a product.</p>{% endif %}
+{% endblock %}

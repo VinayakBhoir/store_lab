@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_forms.html" as ui %}
+{% block content %}
+<h1>{{ p.product_name }}</h1>
+<form method="post" class="grid">
+  {{ ui.product(p, categories, subcategories, brands) }}
+  {{ ui.raw() }}
+  <button>Save product</button>
+</form>
+<h2>Variants</h2>
+{% for v in variants %}
+<h3>{{ v.sku }}: stock {{ v.stock }}, average cost {{ v.cost | rupees }}</h3>
+<p>Barcodes: {{ v.barcodes or "none" }}</p>
+<form method="post" action="{{ url_for('products.variant', pid=p.product_id) }}" class="grid">
+  <input type="hidden" name="variant_id" value="{{ v.variant_id }}">
+  {% set values = dict(sku=v.sku, variant_name=v.variant_name, unit_id=v.unit_id, reorder_level=v.reorder_level,
+     variant_status=v.status, mrp=("%.2f"|format(v.mrp/100)) if v.mrp is number else v.mrp,
+     price=("%.2f"|format(v.price/100)) if v.price is number else v.price) %}
+  {{ ui.variant(values, units) }}
+  {{ ui.raw() }}
+  <button>Save variant</button>
+</form>
+{% endfor %}
+<h2>Add variant</h2>
+<form method="post" action="{{ url_for('products.variant', pid=p.product_id) }}" class="grid">
+  {{ ui.variant({}, units) }}
+  {{ ui.raw() }}
+  <button>Add variant</button>
+</form>
+<h2>Price history</h2>
+<div class="scroll"><table><tr><th>SKU</th><th>MRP (paise)</th><th>Selling (paise)</th><th>From</th><th>To</th></tr>
+{% for h in history %}<tr><td>{{ h.sku }}</td><td>{{ h.mrp_paise }}</td><td>{{ h.selling_price_paise }}</td><td>{{ h.effective_from }}</td><td>{{ h.effective_to or "Current" }}</td></tr>{% endfor %}
+</table></div>
+<form method="post" action="{{ url_for('products.delete', pid=p.product_id) }}" onsubmit="return confirm('Delete this product permanently?')"><button>Delete product</button></form>
+{% endblock %}

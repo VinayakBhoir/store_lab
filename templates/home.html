@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Database status</h1>
+<p>File: <code>{{ db_path }}</code></p>
+<table>
+  <tr><th>Tables</th><td>{{ status.tables }} of {{ status.expected }}</td></tr>
+  <tr><th>Indexes</th><td>{{ status.indexes }} of 16</td></tr>
+  <tr><th>Foreign key enforcement</th><td>{{ "On" if status.foreign_keys else "Off" }}</td></tr>
+  <tr><th>Integrity check</th><td>{{ status.integrity | join(", ") }}</td></tr>
+  <tr><th>Foreign key violations</th><td>{{ status.violations | length }}</td></tr>
+</table>
+{% if status.violations %}<pre>{{ status.violations }}</pre>{% endif %}
+<form method="post" action="{{ url_for('import_schema') }}"><button>Import schema</button></form>
+<form method="post" action="{{ url_for('backup') }}"><button>Back up database</button></form>
+{% endblock %}

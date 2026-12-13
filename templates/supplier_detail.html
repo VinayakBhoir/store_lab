@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_supplier.html" as ui %}
+{% block content %}
+<h1>{{ s.supplier_name }}</h1>
+<form method="post" class="grid">{{ ui.fields(s) }}<button>Save supplier</button></form>
+<form method="post" action="{{ url_for('suppliers.remove', sid=s.supplier_id) }}" onsubmit="return confirm('Delete this supplier?')"><button>Delete supplier</button> <label><input type="checkbox" name="raw"> Skip address cleanup</label></form>
+
+<h2>Addresses</h2>
+{% for a in addresses %}<form method="post" action="{{ url_for('suppliers.remove', sid=s.supplier_id) }}"><input type="hidden" name="address_id" value="{{ a.address_id }}">
+{{ a.address_type }}: {{ a.line1 }}, {{ a.city }}, {{ a.state }} {{ a.postal_code or "" }} {% if a.is_default %}(default){% endif %} <button>Delete address</button></form><br>{% else %}<p>No addresses yet.</p>{% endfor %}
+<form method="post" action="{{ url_for('suppliers.address', sid=s.supplier_id) }}" class="grid">
+  <label>Type<select name="address_type"><option>BILLING</option><option>SHIPPING</option><option>BOTH</option></select></label>
+  {% for key, label in [("line1","Line 1"),("line2","Line 2"),("city","City"),("state","State"),("state_code","State code"),("postal_code","PIN code")] %}<label>{{ label }}<input name="{{ key }}"></label>{% endfor %}
+  <label><input type="checkbox" name="is_default"> Default</label>
+  <label><input type="checkbox" name="raw"> Skip app validation</label>
+  <button>Add address</button>
+</form>
+
+<h2>Supplied products</h2>
+{% for m in mappings %}
+<form method="post" action="{{ url_for('suppliers.mapping', sid=s.supplier_id) }}" class="grid">
+  <input type="hidden" name="mapping_id" value="{{ m.mapping_id }}"><input type="hidden" name="variant_id" value="{{ m.variant_id }}">
+  <strong>{{ m.sku }}</strong>
+  <label>Supplier SKU<input name="supplier_sku" value="{{ m.supplier_sku or '' }}"></label>
+  <label>Last cost (₹)<input name="cost" value="{{ '%.2f'|format(m.last_purchase_cost_paise/100) if m.last_purchase_cost_paise is number else m.last_purchase_cost_paise }}"></label>
+  <label>Lead time (days)<input name="lead" value="{{ m.lead_time_days }}"></label>
+  <label><input type="checkbox" name="raw"> Skip app validation</label>
+  <button>Save</button>
+  <button formaction="{{ url_for('suppliers.remove', sid=s.supplier_id) }}">Remove</button>
+</form>
+{% else %}<p>No products linked yet.</p>{% endfor %}
+<form method="post" action="{{ url_for('suppliers.mapping', sid=s.supplier_id) }}" class="grid">
+  <label>Product variant<select name="variant_id"><option value="">Choose</option>{% for v in variants %}<option value="{{ v.variant_id }}">{{ v.sku }} ({{ v.product_name }})</option>{% endfor %}</select></label>
+  <label>Supplier SKU<input name="supplier_sku"></label>
+  <label>Last cost (₹)<input name="cost"></label>
+  <label>Lead time (days)<input name="lead"></label>
+  <label><input type="checkbox" name="raw"> Skip app validation</label>
+  <button>Link product</button>
+</form>
+
+{% for title, rows in history.items() %}
+<h2>{{ title }}</h2>
+{% if rows %}<div class="scroll"><table><tr>{% for k in rows[0].keys() %}<th>{{ k }}</th>{% endfor %}</tr>
+{% for r in rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+{% else %}<p>None yet.</p>{% endif %}
+{% endfor %}
+{% endblock %}

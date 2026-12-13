@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "_forms.html" as ui %}
+{% block content %}
+<h1>Create product</h1>
+<form method="post" class="grid">
+  {{ ui.product(request.form, categories, subcategories, brands) }}
+  {{ ui.variant(request.form, units) }}
+  {{ ui.raw() }}
+  <button>Create product</button>
+</form>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+{% if not ready %}
+<p>The schema is not fully imported. Import it from <a href="{{ url_for('home') }}">Database status</a>.</p>
+{% else %}
+<h2>Totals</h2>
+<div class="scroll"><table>
+  <tr>{% for name in counts %}<th>{{ name }}</th>{% endfor %}</tr>
+  <tr>{% for value in counts.values() %}<td>{{ value }}</td>{% endfor %}</tr>
+</table></div>
+
+<h2>Inventory</h2>
+<div class="scroll"><table>
+  <tr><th>Saleable units</th><th>Reserved</th><th>Damaged</th><th>Stock value</th><th>Low-stock variants</th><th>Negative balances</th></tr>
+  <tr><td>{{ stock.saleable }}</td><td>{{ stock.reserved }}</td><td>{{ stock.damaged }}</td>
+      <td>{{ stock.value | rupees }}</td><td>{{ low_count }}</td><td>{{ stock.negative }}</td></tr>
+</table></div>
+
+<h2>Low stock (first 20)</h2>
+{% if low %}
+<div class="scroll"><table>
+  <tr><th>SKU</th><th>Product</th><th>Variant</th><th>Available</th><th>Reorder level</th></tr>
+  {% for r in low %}<tr><td>{{ r.sku }}</td><td>{{ r.product_name }}</td><td>{{ r.variant_name or "" }}</td><td>{{ r.available }}</td><td>{{ r.reorder_level }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p>No variants are at or below their reorder level.</p>{% endif %}
+
+<h2>Recent purchase orders</h2>
+{% if purchases %}
+<div class="scroll"><table>
+  <tr><th>PO</th><th>Date</th><th>Supplier</th><th>Expected total</th><th>Status</th></tr>
+  {% for r in purchases %}<tr><td>{{ r.po_number }}</td><td>{{ r.order_date }}</td><td>{{ r.supplier_name }}</td><td>{{ r.total | rupees }}</td><td>{{ r.status }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p>No purchase orders yet.</p>{% endif %}
+
+<h2>Recent sales</h2>
+{% if sales %}
+<div class="scroll"><table>
+  <tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Total</th><th>Payment</th><th>Status</th></tr>
+  {% for r in sales %}<tr><td>{{ r.invoice_no }}</td><td>{{ r.sale_date }}</td><td>{{ r.customer_name_snapshot }}</td><td>{{ r.grand_total_paise | rupees }}</td><td>{{ r.payment_status }}</td><td>{{ r.status }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p>No sales yet.</p>{% endif %}
+{% endif %}
+
+<h2>Recent operations</h2>
+{% if log %}
+<div class="scroll"><table>
+  <tr><th>Time</th><th>Operation</th><th>Result</th><th>Expected</th><th>Actual</th><th>Changes</th><th>Error</th></tr>
+  {% for r in log %}<tr><td>{{ r.at }}</td><td>{{ r.operation }}</td><td>{{ "Success" if r.success else "Failed" }}</td><td>{{ r.expected }}</td><td>{{ r.actual }}</td><td>{{ r.changes }}</td><td>{{ r.error }}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p>No operations recorded yet. Import the schema or make a backup to create one.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_supplier.html" as ui %}
+{% block content %}
+<h1>Suppliers</h1>
+<form class="grid"><label>Search name, code or phone<input name="q" value="{{ q }}"></label>
+<label>Status<select name="status"><option value="">All</option>{% for x in ["ACTIVE","INACTIVE"] %}<option {% if x == status %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></label><button>Search</button></form>
+{% if rows %}<div class="scroll"><table><tr><th>Name</th><th>Code</th><th>Phone</th><th>GSTIN</th><th>Status</th></tr>
+{% for r in rows %}<tr><td><a href="{{ url_for('suppliers.detail', sid=r.supplier_id) }}">{{ r.supplier_name or "(no name)" }}</a></td><td>{{ r.supplier_code }}</td><td>{{ r.phone or "" }}</td><td>{{ r.gstin or "" }}</td><td>{{ r.status }}</td></tr>{% endfor %}
+</table></div>{% else %}<p>No suppliers found.</p>{% endif %}
+<h2>Create supplier</h2>
+<form method="post" class="grid">{{ ui.fields({"supplier_name":"","supplier_code":"","contact_person":"","phone":"","email":"","gstin":"","state_code":"27","payment_terms_days":0,"status":"ACTIVE"}) }}<button>Create supplier</button></form>
+{% endblock %}

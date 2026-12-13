@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_category.html" as ui %}
+{% block content %}
+<h1>{{ c.category_name }}</h1>
+<form method="post" class="grid">{{ ui.fields(c.category_name, c.category_code, c.description, c.status) }}<button>Save category</button></form>
+<form method="post" action="{{ url_for('categories.delete', cid=c.category_id) }}" onsubmit="return confirm('Delete this category?')"><button>Delete category</button></form>
+
+<h2>Subcategories</h2>
+{% for s in subs %}
+<form method="post" action="{{ url_for('categories.subcategory', cid=c.category_id) }}" class="grid">
+  <input type="hidden" name="subcategory_id" value="{{ s.subcategory_id }}">
+  {{ ui.fields(s.subcategory_name, s.subcategory_code, s.description, s.status) }}
+  <label>Parent category<select name="parent">{% for x in categories %}<option value="{{ x.category_id }}" {% if x.category_id == c.category_id %}selected{% endif %}>{{ x.category_name }}</option>{% endfor %}</select></label>
+  <button>Save subcategory</button>
+  <button formaction="{{ url_for('categories.delete', cid=c.category_id) }}" onclick="return confirm('Delete this subcategory?')">Delete subcategory</button>
+</form>
+{% else %}<p>No subcategories yet.</p>{% endfor %}
+<h3>Add subcategory</h3>
+<form method="post" action="{{ url_for('categories.subcategory', cid=c.category_id) }}" class="grid">{{ ui.fields("", "", "", "ACTIVE") }}<button>Add subcategory</button></form>
+
+<h2>Products in this category</h2>
+<form class="grid"><label>Subcategory<select name="sub"><option value="">All</option>{% for s in subs %}<option value="{{ s.subcategory_id }}" {% if s.subcategory_id == sub %}selected{% endif %}>{{ s.subcategory_name }}</option>{% endfor %}</select></label><button>Filter</button></form>
+{% if products %}<div class="scroll"><table><tr><th>Product</th><th>Subcategory</th><th>Status</th></tr>
+{% for p in products %}<tr><td><a href="{{ url_for('products.detail', pid=p.product_id) }}">{{ p.product_name }}</a></td><td>{{ p.subcategory_name or "" }}</td><td>{{ p.status }}</td></tr>{% endfor %}
+</table></div>{% else %}<p>No products here.</p>{% endif %}
+
+<h2>Assign a product</h2>
+<form method="post" action="{{ url_for('categories.assign', cid=c.category_id) }}" class="grid">
+  <label>Product<select name="product_id"><option value="">Choose</option>{% for p in others %}<option value="{{ p.product_id }}">{{ p.product_name }}</option>{% endfor %}</select></label>
+  <label>Subcategory<select name="sub_id"><option value="">None</option>{% for s in subs %}<option value="{{ s.subcategory_id }}">{{ s.subcategory_name }}</option>{% endfor %}</select></label>
+  <label><input type="checkbox" name="raw"> Skip app validation</label>
+  <button>Assign product</button>
+</form>
+{% endblock %}

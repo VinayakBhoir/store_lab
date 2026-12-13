@@ -1,0 +1,7 @@
+{% macro fields(s) %}
+{% for key, label in [("supplier_name","Name"),("supplier_code","Code"),("contact_person","Contact person"),("phone","Phone"),("email","Email"),("gstin","GSTIN"),("state_code","State code"),("payment_terms_days","Payment terms (days)")] %}
+<label>{{ label }}<input name="{{ key }}" value="{{ s[key] if s[key] is not none else '' }}"></label>
+{% endfor %}
+<label>Status<select name="status"><option value="ACTIVE">Active</option><option value="INACTIVE" {% if s["status"] == "INACTIVE" %}selected{% endif %}>Inactive</option></select></label>
+<label><input type="checkbox" name="raw"> Skip app validation</label>
+{% endmacro %}

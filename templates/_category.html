@@ -1,0 +1,29 @@
+{% macro fields(name, code, description, status) %}
+<label>
+    Name
+    <input type="text" name="name" value="{{ name or '' }}" required>
+</label>
+
+<label>
+    Code
+    <input type="text" name="code" value="{{ code or '' }}" required>
+</label>
+
+<label>
+    Description
+    <input type="text" name="description" value="{{ description or '' }}">
+</label>
+
+<label>
+    Status
+    <select name="status">
+        <option value="ACTIVE" {% if status != "INACTIVE" %}selected{% endif %}>Active</option>
+        <option value="INACTIVE" {% if status == "INACTIVE" %}selected{% endif %}>Inactive</option>
+    </select>
+</label>
+
+<label>
+    <input type="checkbox" name="raw">
+    Skip app validation
+</label>
+{% endmacro %}

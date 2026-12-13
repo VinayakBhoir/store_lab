@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+{% macro method() %}<label>Refund method<select name="method">{% for m in methods %}<option value="{{ m.payment_method_id }}">{{ m.method_name }}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro tests() %}<label><input type="checkbox" name="raw"> Skip app validation</label><label><input type="checkbox" name="fail"> Simulate failure</label>{% endmacro %}
+<h1>Returns and refunds</h1>
+<form class="grid"><label>Sale<select name="sale"><option value="">Choose</option>{% for s in sales %}<option value="{{ s.sale_id }}" {% if s.sale_id == sid %}selected{% endif %}>{{ s.invoice_no }} ({{ s.customer_name_snapshot }}, {{ s.status }})</option>{% endfor %}</select></label><button>Show items</button></form>
+{% if items %}
+<form method="post" action="{{ url_for('returns.act', action='create') }}">
+<input type="hidden" name="sale_id" value="{{ sid }}">
+<div class="scroll"><table><tr><th>SKU</th><th>Sold</th><th>Returned</th><th>Line total</th><th>Return now</th><th>Condition</th></tr>
+{% for x in items %}<tr><td>{{ x.sku_snapshot }}</td><td>{{ x.qty }}</td><td>{{ x.returned }}</td><td>{{ x.line_total_paise | rupees }}</td>
+<td><input name="qty_{{ x.sale_item_id }}" size="5"></td><td><select name="cond_{{ x.sale_item_id }}"><option>SALEABLE</option><option>DAMAGED</option></select></td></tr>{% endfor %}
+</table></div>
+<div class="grid"><label>Reason<input name="reason"></label>{{ method() }}<label>Refund (₹, blank = amount due)<input name="amount"></label><label>Reference<input name="reference"></label>{{ tests() }}<button>Process return</button></div>
+</form>
+{% endif %}
+
+<h2>Returns</h2>
+{% for r, can in returns %}
+<form method="post" action="{{ url_for('returns.act', action='refund') }}" class="grid">
+<input type="hidden" name="return_id" value="{{ r.sale_return_id }}">
+<span><strong>{{ r.credit_note_no }}</strong> for {{ r.invoice_no }}: value {{ r.total_refund_paise | rupees }}. Refundable on this sale: {{ can | rupees }}</span>
+{{ method() }}<label>Amount (₹)<input name="amount"></label>{{ tests() }}<button>Issue refund</button>
+</form>
+{% else %}<p>No returns yet.</p>{% endfor %}
+
+<h2>Refunds</h2>
+{% for f in refunds %}
+<form method="post" action="{{ url_for('returns.act', action='reverse') }}">
+<input type="hidden" name="refund_id" value="{{ f.refund_id }}">
+{{ f.refund_no }} ({{ f.credit_note_no }}): {{ f.amount_paise | rupees }}, {{ f.status }} <button>Reverse</button> <label><input type="checkbox" name="raw"> Skip validation</label>
+</form><br>
+{% else %}<p>No refunds yet.</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Tables</h1>
+{% if not names %}<p>No tables yet. Import the schema from Database status.</p>{% else %}
+<form method="get">
+  <select name="name" aria-label="Table">
+    {% for n in names %}<option {% if n == selected %}selected{% endif %}>{{ n }}</option>{% endfor %}
+  </select>
+  <button>Show table</button>
+</form>
+{% endif %}
+{% if selected %}
+<h2>{{ selected }}: structure</h2>
+<div class="scroll"><table>
+  <tr><th>Column</th><th>Type</th><th>Required</th><th>Default</th><th>Primary key</th></tr>
+  {% for c in columns %}
+  <tr><td>{{ c.name }}</td><td>{{ c.type }}</td><td>{{ "Yes" if c.notnull else "" }}</td>
+      <td>{{ c.dflt_value if c.dflt_value is not none else "" }}</td><td>{{ "Yes" if c.pk else "" }}</td></tr>
+  {% endfor %}
+</table></div>
+{% if foreign_keys %}
+<h2>Foreign keys</h2>
+<ul>{% for f in foreign_keys %}<li>{{ f['from'] }} references {{ f['table'] }}.{{ f['to'] }} (on delete {{ f['on_delete'] }})</li>{% endfor %}</ul>
+{% endif %}
+<h2>Records (first 100)</h2>
+{% if rows %}
+<div class="scroll"><table>
+  <tr>{% for c in columns %}<th>{{ c.name }}</th>{% endfor %}</tr>
+  {% for r in rows %}<tr>{% for v in r %}<td>{{ v if v is not none else "NULL" }}</td>{% endfor %}</tr>{% endfor %}
+</table></div>
+{% else %}<p>This table is empty.</p>{% endif %}
+{% endif %}
+{% endblock %}
