@@ -1,4 +1,9 @@
 instance/
 backups/
 __pycache__/
+*.py[cod]
+.env
 venv/
+.venv/
+project_structure.txt
+export_project.py
