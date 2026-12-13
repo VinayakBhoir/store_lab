@@ -187,6 +187,7 @@ def give_back(tx, f, raw, order):
         total += round(qty * x["unit_cost_paise"]) + tax
     if not chosen:
         raise ValueError("Enter a return quantity")
+    from payments import refresh  # imported here to avoid a circular import
     insert(tx, "purchase_returns", ret, doc_no("DN"), inv, order["supplier_id"], stamp[:10], total,
            field(f, "reason"), "POSTED", "lab", stamp)
     for x, qty, tax in chosen:
@@ -196,6 +197,7 @@ def give_back(tx, f, raw, order):
         parts, gstin, place = split_tax(tx, order["supplier_id"], tax)
         insert(tx, "tax_transactions", new_id(), "INPUT", "PURCHASE_RETURN", ret, stamp[:10], gstin, place,
                x["hsn_code_snapshot"], round(qty * x["unit_cost_paise"]), *parts, 1, stamp)
+    refresh(tx, "supplier", inv)
 
 
 def move(tx, f, raw, order, allowed, status):

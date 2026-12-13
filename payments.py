@@ -19,10 +19,13 @@ KINDS = {
 INVOICES = {
     "customer": """
 SELECT s.sale_id AS id, s.invoice_no AS number, s.customer_name_snapshot AS party, s.customer_id AS party_id,
- s.grand_total_paise AS total, s.payment_status AS stored,
+ s.grand_total_paise - (SELECT COALESCE(SUM(total_refund_paise),0) FROM sale_returns x
+  WHERE x.original_sale_id=s.sale_id AND x.status='COMPLETED') AS total, s.payment_status AS stored,
  (SELECT COALESCE(SUM(a.allocated_paise),0) FROM payment_allocations a
   JOIN receipts r ON r.receipt_id=a.source_id AND r.status='POSTED'
-  WHERE a.target_type='SALE' AND a.target_id=s.sale_id) AS paid
+  WHERE a.target_type='SALE' AND a.target_id=s.sale_id)
+ - (SELECT COALESCE(SUM(f.amount_paise),0) FROM refunds f JOIN sale_returns x USING(sale_return_id)
+  WHERE x.original_sale_id=s.sale_id AND f.status='POSTED') AS paid
 FROM sales s WHERE s.status<>'CANCELLED'
 """,
     "supplier": """
@@ -83,6 +86,11 @@ def reverse(tx, f, raw, kind, pid):
         raise ValueError("Payment not found")
     if not raw and row["status"] != "POSTED":
         raise ValueError("This payment is already reversed")
+    if not raw and kind == "customer" and tx.execute(
+            "SELECT 1 FROM payment_allocations a JOIN sale_returns x ON x.original_sale_id=a.target_id "
+            "JOIN refunds f USING(sale_return_id) WHERE a.source_type='RECEIPT' AND a.source_id=? "
+            "AND f.status='POSTED'", (pid,)).fetchone():
+        raise ValueError("Reverse the refunds on this sale first")
     tx.execute(f"UPDATE {k['table']} SET status='REVERSED' WHERE {k['key']}=?", (pid,))
     for a in tx.execute("SELECT target_id FROM payment_allocations WHERE source_type=? AND source_id=?",
                         (k["source"], pid)).fetchall():

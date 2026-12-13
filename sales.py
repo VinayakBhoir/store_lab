@@ -14,12 +14,14 @@ bp = Blueprint("sales", __name__, url_prefix="/module/sales")
 def snapshot():
     conn = db.get_db()
     out = {f"{t} rows": conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-           for t in ("sales", "sale_items", "receipts", "payment_allocations", "stock_movements", "tax_transactions")}
+           for t in ("sales", "sale_items", "receipts", "payment_allocations", "stock_movements", "tax_transactions",
+                     "sale_returns", "sale_return_items", "refunds")}
     for r in conn.execute("SELECT invoice_no, status, payment_status FROM sales"):
         out[f"{r[0]} status"] = f"{r[1]} / {r[2]}"
     for r in conn.execute("SELECT v.sku, b.saleable_qty FROM stock_balances b JOIN product_variants v USING(variant_id)"):
         out[f"{r[0]} stock"] = r[1]
     for table, number_col, column in [("receipts", "receipt_no", "status"),
+                                      ("refunds", "refund_no", "status"),
                                       ("supplier_payments", "payment_no", "status"),
                                       ("purchase_invoices", "supplier_invoice_no", "payment_status")]:
         for r in conn.execute(f"SELECT {number_col}, {column} FROM {table}"):
@@ -130,11 +132,8 @@ def create_sale(tx, f, raw):
         if unpaid > 0:
             if not customer or not customer["credit_enabled"]:
                 raise ValueError("Full payment is required unless the customer has credit enabled")
-            due = tx.execute(
-                "SELECT COALESCE(SUM(s.grand_total_paise - (SELECT COALESCE(SUM(a.allocated_paise),0) "
-                "FROM payment_allocations a JOIN receipts r ON r.receipt_id=a.source_id AND r.status='POSTED' "
-                "WHERE a.target_type='SALE' AND a.target_id=s.sale_id)),0) "
-                "FROM sales s WHERE s.customer_id=? AND s.status<>'CANCELLED'", (cid,)).fetchone()[0]
+            from payments import invoices  # imported here to avoid a circular import
+            due = sum(x["due"] for x in invoices(tx, "customer") if x["party_id"] == cid)
             if due + unpaid > customer["credit_limit_paise"]:
                 raise ValueError("This sale exceeds the customer's credit limit")
     status = "PAID" if unpaid <= 0 else "PARTIALLY_PAID" if paid > 0 else "UNPAID"
