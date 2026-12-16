@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Workflow tests</h1>
+<form method="post" action="{{ url_for('testing.act', action='workflows') }}"><button>Run business workflows</button></form>
+<form method="post" action="{{ url_for('testing.act', action='checks') }}"><button>Run integrity checks</button></form>
+<form method="post" action="{{ url_for('testing.act', action='concurrency') }}"><button>Run concurrency tests</button></form>
+{% if flows %}
+<h2>Workflow results (temporary database)</h2>
+<div class="scroll"><table><tr><th>Step</th><th>Expected</th><th>Actual</th><th>Result</th></tr>
+{% for name, expected, actual, passed in flows %}<tr><td>{{ name }}</td><td>{{ expected }}</td><td>{{ actual }}</td><td>{{ "Pass" if passed else "FAIL" }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% if checks %}
+<h2>Integrity results</h2>
+<div class="scroll"><table><tr><th>Rule</th><th>Result</th><th>Problem rows (first 5)</th></tr>
+{% for name, rows in checks %}<tr><td>{{ name }}</td><td>{{ "FAIL (%d)"|format(rows|length) if rows else "Pass" }}</td><td>{% for r in rows[:5] %}{{ r }}<br>{% endfor %}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% if concurrency %}
+<h2>Concurrency results (run on a temporary copy)</h2>
+<div class="scroll"><table><tr><th>Test</th><th>Expected</th><th>Actual</th></tr>
+{% for name, expected, actual in concurrency %}<tr><td>{{ name }}</td><td>{{ expected }}</td><td>{{ actual }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+<h2>Reset test data</h2>
+<p>Removes all records, keeps the schema, and makes a backup first.</p>
+<form method="post" action="{{ url_for('testing.act', action='reset') }}"><label>Type RESET <input name="confirm"></label> <button>Reset data</button></form>
+{% endblock %}

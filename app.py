@@ -4,19 +4,19 @@ import sqlite3
 from flask import Flask, abort, flash, redirect, render_template, request, url_for
 
 import config
-import db
-import oplog
+from core import db
+from core import oplog
 
-from dashboard import bp as dashboard_bp
-from products import bp as products_bp
-from categories import bp as categories_bp
-from suppliers import bp as suppliers_bp
-from inventory import bp as inventory_bp
-from purchases import bp as purchases_bp
-from customers import bp as customers_bp
-from sales import bp as sales_bp
-from payments import bp as payments_bp
-from returns import bp as returns_bp
+from dashboard_old import bp as dashboard_bp
+from products_old import bp as products_bp
+from categories_old import bp as categories_bp
+from suppliers_old import bp as suppliers_bp
+from inventory_old import bp as inventory_bp
+from purchases_old import bp as purchases_bp
+from customers_old import bp as customers_bp
+from sales_old import bp as sales_bp
+from payments_old import bp as payments_bp
+from returns_old import bp as returns_bp
 
 
 

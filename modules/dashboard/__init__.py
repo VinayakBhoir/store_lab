@@ -1,0 +1,1 @@
+from modules.dashboard.routes import bp

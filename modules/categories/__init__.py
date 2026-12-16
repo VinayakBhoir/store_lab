@@ -1,0 +1,1 @@
+from modules.categories.routes import bp

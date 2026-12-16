@@ -1,0 +1,1 @@
+from modules.home.routes import register_routes

@@ -1,0 +1,1 @@
+from modules.inventory.routes import bp
