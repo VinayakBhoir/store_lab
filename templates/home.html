@@ -12,4 +12,8 @@
 {% if status.violations %}<pre>{{ status.violations }}</pre>{% endif %}
 <form method="post" action="{{ url_for('import_schema') }}"><button>Import schema</button></form>
 <form method="post" action="{{ url_for('backup') }}"><button>Back up database</button></form>
+<form method="post" action="{{ url_for('seed_sample_data') }}"
+      onsubmit="return confirm('Back up the database and load sample data? Existing matching sample IDs will be skipped.');">
+    <button type="submit">Load sample data</button>
+</form>
 {% endblock %}

@@ -36,8 +36,10 @@ def index():
         run("Create category", "One category added",
             lambda tx: service.save(tx, request.form, "category", "categories", None))
         return redirect(url_for(".index"))
-    q = request.args.get("q", "")
-    return render_template("categories.html", rows=repository.search_categories(q), q=q)
+    q = request.args.get("q", "").strip()
+    status = request.args.get("status", "")
+    return render_template("categories.html",
+                           rows=repository.search_categories(q, status), q=q, status=status)
 
 
 @bp.route("/<cid>", methods=["GET", "POST"])

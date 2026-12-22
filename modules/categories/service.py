@@ -1,10 +1,34 @@
 """Write operations for categories and subcategories.
 
 Each function receives an open transaction (`tx`) and the submitted form.
+With "Skip app validation" ticked, the database constraints are tested instead.
 """
-# LEGACY: these helpers still live in products.py.
-# When products is migrated, change this to: from store_lab.core.utils import ...
-from products_old import field, new_id, now, require
+from core.utils import field, new_id, now, require
+
+
+def _count(tx, table, column, row_id):
+    """`table` and `column` are fixed by the caller, never taken from user input."""
+    return tx.execute(f"SELECT COUNT(*) FROM {table} WHERE {column}=?", (row_id,)).fetchone()[0]
+
+
+def _check_parent(tx, parent, sid):
+    """Rules for creating a subcategory, or moving it to another category."""
+    old = None
+    if sid:
+        old = tx.execute("SELECT category_id FROM subcategories WHERE subcategory_id=?", (sid,)).fetchone()
+        if not old:
+            raise ValueError("Subcategory not found")
+        if old["category_id"] == parent:
+            return  # not moving
+    target = tx.execute("SELECT status FROM categories WHERE category_id=?", (parent,)).fetchone()
+    if not target:
+        raise ValueError("Parent category not found")
+    if target["status"] != "ACTIVE":
+        raise ValueError("Cannot add or move a subcategory into an inactive category")
+    if sid:
+        used = _count(tx, "products", "subcategory_id", sid)
+        if used:
+            raise ValueError(f"Cannot move this subcategory: {used} product(s) use it. Reassign them first")
 
 
 def save(tx, f, kind, table, row_id, parent=None):
@@ -17,6 +41,8 @@ def save(tx, f, kind, table, row_id, parent=None):
     if parent is not None:
         values["category_id"] = parent
     if not raw:
+        if parent is not None:
+            _check_parent(tx, parent, row_id)
         # the database UNIQUE rules are case-sensitive; the app is stricter
         scope, extra = ("AND category_id=?", [parent]) if parent else ("", [])
         for col in (f"{kind}_name", f"{kind}_code"):
@@ -52,4 +78,10 @@ def assign_product(tx, f, cid):
 
 def delete_record(tx, table, column, row_id):
     """`table` and `column` are chosen by the route, never taken from user input."""
-    return tx.execute(f"DELETE FROM {table} WHERE {column}=?", (row_id,))
+    products = _count(tx, "products", column, row_id)
+    subs = _count(tx, "subcategories", column, row_id) if table == "categories" else 0
+    if products or subs:
+        used = f"{products} product(s)" + (f" and {subs} subcategory(ies)" if subs else "")
+        raise ValueError(f"Cannot delete: still used by {used}. Remove those first, or set the status to Inactive")
+    if tx.execute(f"DELETE FROM {table} WHERE {column}=?", (row_id,)).rowcount != 1:
+        raise ValueError("Record not found")

@@ -1,86 +1,155 @@
-"""Write operations for products. Each function receives an open transaction (`tx`)."""
-from core.utils import field, new_id, now, number, require
+"""Write operations for purchase orders, receipts, invoices and returns.
+
+Each function receives an open transaction (`tx`), the submitted form (`f`)
+and the `raw` flag (True when the lab form asks to skip app-level checks).
+"""
+from core.utils import doc_no, field, insert, new_id, now, num, require
+from modules.inventory.service import post_movement
+from modules.purchases.repository import LINES
 
 
-def save_price(tx, vid, f, raw):
-    mrp, price = number(field(f, "mrp"), raw, 100), number(field(f, "price"), raw, 100)
-    old = tx.execute("SELECT mrp_paise, selling_price_paise FROM price_history "
-                     "WHERE variant_id=? AND effective_to IS NULL", (vid,)).fetchone()
-    if old and tuple(old) == (mrp, price):
-        return
-    if not raw:
-        if mrp is None or price is None:
-            raise ValueError("MRP and selling price are both required")
-        if price > mrp:
-            raise ValueError("Selling price cannot be higher than MRP")
-    stamp = now()
-    tx.execute("UPDATE price_history SET effective_to=? WHERE variant_id=? AND effective_to IS NULL", (stamp, vid))
-    tx.execute("INSERT INTO price_history VALUES (?,?,?,?,?,NULL,?,?,?)",
-               (new_id(), vid, mrp, price, stamp, "lab", "Product screen", stamp))
+def create_order(tx, f, raw):
+    require(f, raw, "supplier_id")
+    pid, stamp, seen = new_id(), now(), set()
+    insert(tx, "purchase_orders", pid, field(f, "po_number") or doc_no("PO"), field(f, "supplier_id"),
+           stamp[:10], field(f, "expected_date"), "DRAFT", field(f, "notes"), "lab", stamp, stamp)
+    for vid, qty, cost in zip(f.getlist("variant"), f.getlist("qty"), f.getlist("cost")):
+        if not vid:
+            continue
+        if not raw and vid in seen:
+            raise ValueError("Add each product only once per order")
+        seen.add(vid)
+        line = {"qty": qty, "cost": cost}
+        if not raw and not (qty.strip() and cost.strip()):
+            raise ValueError("Each line needs a quantity and a price")
+        insert(tx, "purchase_order_items", new_id(), pid, vid,
+               num(line, "qty", "Quantity", raw), num(line, "cost", "Price", raw, 100))
+    if not seen and not raw:
+        raise ValueError("Add at least one product")
+    return pid
 
 
-def save_variant(tx, pid, vid, f, raw):
-    require(f, raw, "sku", "unit_id")
-    values = [field(f, "sku"), field(f, "variant_name"), field(f, "unit_id"),
-              number(field(f, "reorder_level") or "0", raw), field(f, "variant_status") or "ACTIVE", now()]
-    if vid:
-        done = tx.execute("UPDATE product_variants SET sku=?, variant_name=?, unit_id=?, reorder_level=?, "
-                          "status=?, updated_at=? WHERE variant_id=? AND product_id=?", values + [vid, pid])
-        if done.rowcount != 1:
-            raise ValueError("Variant not found")
-    else:
-        vid = new_id()
-        first = not tx.execute("SELECT 1 FROM product_variants WHERE product_id=?", (pid,)).fetchone()
-        tx.execute("INSERT INTO product_variants (sku, variant_name, unit_id, reorder_level, status, updated_at, "
-                   "variant_id, product_id, is_default_variant, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                   values + [vid, pid, int(first), now()])
-    save_price(tx, vid, f, raw)
-    if field(f, "barcode"):
-        primary = not tx.execute("SELECT 1 FROM barcodes WHERE variant_id=?", (vid,)).fetchone()
-        tx.execute("INSERT INTO barcodes VALUES (?,?,?,'INTERNAL','CODE128',?,'ACTIVE',?,?)",
-                   (new_id(), vid, field(f, "barcode"), int(primary), now(), now()))
+def set_status(tx, pid, status):
+    tx.execute("UPDATE purchase_orders SET status=?, updated_at=? WHERE po_id=?", (status, now(), pid))
 
 
-def product_values(tx, f, raw):
-    require(f, raw, "product_name", "category_id")
-    sub, cat = field(f, "subcategory_id"), field(f, "category_id")
-    if sub and not raw and not tx.execute(
-            "SELECT 1 FROM subcategories WHERE subcategory_id=? AND category_id=?", (sub, cat)).fetchone():
-        raise ValueError("That subcategory does not belong to the selected category")
-    return [field(f, "product_name"), field(f, "product_code"), field(f, "description"), cat, sub,
-            field(f, "brand_id"), field(f, "status") or "ACTIVE", now()]
+def receive(tx, f, raw, order):
+    if not raw and order["status"] not in ("ORDERED", "PARTIALLY_RECEIVED"):
+        raise ValueError("Only confirmed orders with stock outstanding can be received")
+    grn, stamp, count = new_id(), now(), 0
+    insert(tx, "goods_receipts", grn, doc_no("GRN"), order["po_id"], order["supplier_id"], stamp[:10],
+           "POSTED", field(f, "notes"), "lab", stamp, stamp)
+    for line in tx.execute(LINES, (order["po_id"],)).fetchall():
+        key = line["po_item_id"]
+        qty = num(f, f"recv_{key}", "Received quantity", raw)
+        bad = num(f, f"rej_{key}", "Rejected quantity", raw)
+        if not qty and not bad:
+            continue
+        if not raw and (qty < 0 or bad < 0 or qty > line["ordered_qty"] - line["received"]):
+            raise ValueError(f"{line['sku']}: quantity is negative or more than outstanding")
+        if not raw and bad and not field(f, "notes"):
+            raise ValueError("Enter a note explaining the rejection")
+        insert(tx, "goods_receipt_items", new_id(), grn, line["variant_id"], qty, bad,
+               field(f, "notes") if bad else None)
+        if qty:
+            post_movement(tx, line["variant_id"], "PURCHASE_RECEIPT", "SALEABLE", 1, qty,
+                          line["expected_unit_cost_paise"], "GOODS_RECEIPT", grn, "Goods received", raw)
+        count += 1
+    if not count:
+        raise ValueError("Enter at least one quantity")
+    lines = tx.execute(LINES, (order["po_id"],)).fetchall()
+    if all(x["received"] >= x["ordered_qty"] for x in lines):
+        set_status(tx, order["po_id"], "RECEIVED")
+    elif any(x["received"] > 0 for x in lines):
+        set_status(tx, order["po_id"], "PARTIALLY_RECEIVED")
 
 
-def create_product(tx, f, raw, pid):
-    tx.execute("INSERT INTO products (product_name, product_code, description, category_id, subcategory_id, "
-               "brand_id, status, updated_at, product_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-               product_values(tx, f, raw) + [pid, now()])
-    save_variant(tx, pid, None, f, raw)
+def split_tax(tx, supplier_id, tax):
+    store = tx.execute("SELECT state_code FROM store_profiles").fetchone()
+    supplier = tx.execute("SELECT state_code, gstin FROM suppliers WHERE supplier_id=?", (supplier_id,)).fetchone()
+    home = store[0] if store else "27"
+    if supplier["state_code"] == home:
+        return (tax // 2, tax - tax // 2, 0), supplier["gstin"], home
+    return (0, 0, tax), supplier["gstin"], home
 
 
-def update_product(tx, f, raw, pid):
-    tx.execute("UPDATE products SET product_name=?, product_code=?, description=?, category_id=?, "
-               "subcategory_id=?, brand_id=?, status=?, updated_at=? WHERE product_id=?",
-               product_values(tx, f, raw) + [pid])
+def invoice(tx, f, raw, order):
+    require(f, raw, "grn_id", "invoice_no")
+    grn = field(f, "grn_id")
+    if not raw and tx.execute("SELECT 1 FROM purchase_invoices WHERE grn_id=? AND status='POSTED'", (grn,)).fetchone():
+        raise ValueError("This receipt has already been invoiced")
+    inv, stamp = new_id(), now()
+    lines = tx.execute(
+        "SELECT g.variant_id, g.received_qty AS qty, i.expected_unit_cost_paise AS cost, p.product_name, h.hsn_code, v.sku "
+        "FROM goods_receipt_items g JOIN goods_receipts r USING(grn_id) "
+        "JOIN purchase_order_items i ON i.po_id=r.po_id AND i.variant_id=g.variant_id "
+        "JOIN product_variants v ON v.variant_id=g.variant_id JOIN products p USING(product_id) "
+        "LEFT JOIN hsn_codes h USING(hsn_id) WHERE g.grn_id=? AND g.received_qty>0 AND r.po_id=?",
+        (grn, order["po_id"])).fetchall()
+    if not lines:
+        raise ValueError("Nothing to invoice on this receipt")
+    items, sub, total_tax = [], 0, 0
+    for x in lines:
+        rate = num(f, f"gst_{x['variant_id']}", "GST rate", raw, 100)
+        taxable = round(x["qty"] * x["cost"])
+        tax = round(taxable * rate / 10000)
+        parts, gstin, place = split_tax(tx, order["supplier_id"], tax)
+        items.append((x, rate, taxable, parts, gstin, place))
+        sub, total_tax = sub + taxable, total_tax + tax
+    insert(tx, "purchase_invoices", inv, field(f, "invoice_no"), order["supplier_id"], grn, stamp[:10],
+           sub, 0, total_tax, 0, sub + total_tax, "UNPAID", "POSTED", "lab", stamp, stamp)
+    for x, rate, taxable, parts, gstin, place in items:
+        insert(tx, "purchase_invoice_items", new_id(), inv, x["variant_id"], x["product_name"], x["hsn_code"],
+               x["qty"], x["cost"], 0, taxable, rate, *parts, 1)
+        insert(tx, "tax_transactions", new_id(), "INPUT", "PURCHASE_INVOICE", inv, stamp[:10], gstin, place,
+               x["hsn_code"], taxable, *parts, 1, stamp)
 
 
-def delete_product(tx, pid):
-    for table in ("barcodes", "price_history"):
-        tx.execute(f"DELETE FROM {table} WHERE variant_id IN "
-                   "(SELECT variant_id FROM product_variants WHERE product_id=?)", (pid,))
-    tx.execute("DELETE FROM product_variants WHERE product_id=?", (pid,))
-    tx.execute("DELETE FROM products WHERE product_id=?", (pid,))
+def give_back(tx, f, raw, order):
+    require(f, raw, "invoice_id", "reason")
+    inv, ret, stamp, total = field(f, "invoice_id"), new_id(), now(), 0
+    rows = tx.execute("SELECT * FROM purchase_invoice_items WHERE purchase_invoice_id=?", (inv,)).fetchall()
+    chosen = []
+    for x in rows:
+        qty = num(f, f"ret_{x['purchase_item_id']}", "Return quantity", raw)
+        if not qty:
+            continue
+        done = tx.execute("SELECT COALESCE(SUM(i.qty),0) FROM purchase_return_items i JOIN purchase_returns r "
+                          "USING(purchase_return_id) WHERE r.purchase_invoice_id=? AND i.variant_id=? "
+                          "AND r.status='POSTED'", (inv, x["variant_id"])).fetchone()[0]
+        if not raw and (qty < 0 or qty > x["qty"] - done):
+            raise ValueError(f"Only {x['qty'] - done} can still be returned")
+        tax = round((x["cgst_paise"] + x["sgst_paise"] + x["igst_paise"]) * qty / x["qty"])
+        chosen.append((x, qty, tax))
+        total += round(qty * x["unit_cost_paise"]) + tax
+    if not chosen:
+        raise ValueError("Enter a return quantity")
+    # LEGACY: payments is not migrated yet. Imported here to avoid a circular import.
+    # When payments is migrated, change to: from modules.payments.service import refresh
+    # Imported here to avoid a circular import through the package __init__ files.
+    from modules.payments.service import refresh
+    insert(tx, "purchase_returns", ret, doc_no("DN"), inv, order["supplier_id"], stamp[:10], total,
+           field(f, "reason"), "POSTED", "lab", stamp)
+    for x, qty, tax in chosen:
+        insert(tx, "purchase_return_items", new_id(), ret, x["variant_id"], qty, x["unit_cost_paise"], tax)
+        post_movement(tx, x["variant_id"], "PURCHASE_RETURN", "SALEABLE", -1, qty, None,
+                      "PURCHASE_RETURN", ret, field(f, "reason"), raw)
+        parts, gstin, place = split_tax(tx, order["supplier_id"], tax)
+        insert(tx, "tax_transactions", new_id(), "INPUT", "PURCHASE_RETURN", ret, stamp[:10], gstin, place,
+               x["hsn_code_snapshot"], round(qty * x["unit_cost_paise"]), *parts, 1, stamp)
+    refresh(tx, "supplier", inv)
 
 
-def seed_test_data(tx):
-    """Insert any missing seed rows. Returns how many rows were added."""
-    stamp = now()
-    start = tx.total_changes
-    for i, name, code, dec in [("u-pcs", "Piece", "PCS", 0), ("u-kg", "Kilogram", "KG", 1)]:
-        tx.execute("INSERT OR IGNORE INTO units_of_measurement VALUES (?,?,?,?,'ACTIVE',?,?)", (i, name, code, dec, stamp, stamp))
-    for i, name, code in [("c-gen", "General", "GEN"), ("c-ele", "Electronics", "ELEC")]:
-        tx.execute("INSERT OR IGNORE INTO categories VALUES (?,?,?,NULL,'ACTIVE',?,?)", (i, name, code, stamp, stamp))
-        tx.execute("INSERT OR IGNORE INTO subcategories VALUES (?,?,?,?,NULL,'ACTIVE',?,?)",
-                   ("s-" + i, i, name + " items", code + "-1", stamp, stamp))
-    tx.execute("INSERT OR IGNORE INTO brands VALUES ('b-test','Test Brand',NULL,NULL,NULL,'ACTIVE',?,?)", (stamp, stamp))
-    return tx.total_changes - start
+def move(tx, f, raw, order, allowed, status):
+    if not raw and order["status"] not in allowed:
+        raise ValueError(f"Not allowed while the order is {order['status']}")
+    set_status(tx, order["po_id"], status)
+
+
+ACTIONS = {
+    "confirm": ("Confirm purchase order", lambda *a: move(*a, ("DRAFT",), "ORDERED")),
+    "cancel": ("Cancel purchase order", lambda *a: move(*a, ("DRAFT", "ORDERED"), "CANCELLED")),
+    "receive": ("Receive goods", receive),
+    "invoice": ("Record purchase invoice", invoice),
+    "return": ("Purchase return", give_back),
+}

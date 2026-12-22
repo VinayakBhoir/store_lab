@@ -28,6 +28,9 @@ def concurrency_tests():
     copy.close()
     a, b = (sqlite3.connect(path, isolation_level=None, timeout=0.3) for _ in range(2))
     try:
+        # The copy is throwaway. Clear reserved stock on it so the demo can set saleable_qty to any
+        # value: the table rule reserved_qty <= saleable_qty would otherwise reject those writes.
+        a.execute("UPDATE stock_balances SET reserved_qty=0")
         row = a.execute("SELECT variant_id, saleable_qty FROM stock_balances WHERE saleable_qty>0").fetchone()
         if not row:
             raise ValueError("Add stock to at least one product first")

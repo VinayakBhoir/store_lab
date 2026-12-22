@@ -5,6 +5,7 @@ from flask import abort, flash, redirect, render_template, request, url_for
 import config
 from core import db, oplog
 from modules.database_tools import service
+from modules.database_tools import seed
 
 
 # --------------------------------------------------
@@ -115,13 +116,66 @@ def tables():
 
 def register_routes(app):
     app.add_url_rule(
-        "/database/import", endpoint="import_schema",
-        view_func=import_schema, methods=["POST"]
+        "/database/import",
+        endpoint="import_schema",
+        view_func=import_schema,
+        methods=["POST"]
     )
+
     app.add_url_rule(
-        "/database/backup", endpoint="backup",
-        view_func=backup, methods=["POST"]
+        "/database/backup",
+        endpoint="backup",
+        view_func=backup,
+        methods=["POST"]
     )
+
     app.add_url_rule(
-        "/database/tables", endpoint="tables", view_func=tables
+        "/database/tables",
+        endpoint="tables",
+        view_func=tables
     )
+
+    app.add_url_rule(
+        "/database/seed",
+        endpoint="seed_sample_data",
+        view_func=seed_sample_data,
+        methods=["POST"]
+    )
+    
+# --------------------------------------------------
+# LOAD SAMPLE DATA
+# --------------------------------------------------
+
+def seed_sample_data():
+    try:
+        # Always create a backup before inserting sample data.
+        name = db.backup()
+
+        changes = seed.seed_sample_data()
+
+        oplog.record(
+            "Load sample data",
+            True,
+            expected="Sample data inserted with valid foreign keys",
+            actual=f"{changes} database changes",
+            changes=f"Backup created: {name}"
+        )
+
+        flash(
+            f"Sample data loaded successfully. "
+            f"{changes} database changes. Backup: {name}",
+            "ok"
+        )
+
+    except (sqlite3.Error, OSError, UnicodeError, RuntimeError) as exc:
+        oplog.record(
+            "Load sample data",
+            False,
+            expected="Sample data inserted successfully",
+            actual="Seed operation failed",
+            error=str(exc)
+        )
+
+        flash(f"Sample data loading failed: {exc}", "error")
+
+    return redirect(url_for("home"))

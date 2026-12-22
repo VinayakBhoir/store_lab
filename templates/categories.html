@@ -2,7 +2,8 @@
 {% import "_category.html" as ui %}
 {% block content %}
 <h1>Categories</h1>
-<form class="grid"><label>Search<input name="q" value="{{ q }}"></label><button>Search</button></form>
+<form class="grid"><label>Search<input name="q" value="{{ q }}"></label>
+<label>Status<select name="status"><option value="">All</option>{% for x in ["ACTIVE","INACTIVE"] %}<option {% if x == status %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></label><button>Search</button></form>
 {% if rows %}<div class="scroll"><table><tr><th>Name</th><th>Code</th><th>Status</th><th>Subcategories</th><th>Products</th></tr>
 {% for r in rows %}<tr><td><a href="{{ url_for('categories.detail', cid=r.category_id) }}">{{ r.category_name or "(no name)" }}</a></td><td>{{ r.category_code }}</td><td>{{ r.status }}</td><td>{{ r.subs }}</td><td>{{ r.products }}</td></tr>{% endfor %}
 </table></div>{% else %}<p>No categories found.</p>{% endif %}

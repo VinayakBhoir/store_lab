@@ -1,4 +1,9 @@
+-- NOTE: PRAGMA foreign_keys is per-connection in SQLite. Run it on EVERY connection your app opens,
+-- not just when this file is applied.
 PRAGMA foreign_keys = ON;
+-- NOTE: stock_adjustments.approved_by, draft_carts.user_id and audit_logs.actor_user_id are plain TEXT
+-- (no foreign key to users): this app records the acting user as the literal text 'lab',
+-- exactly like every created_by column. Add the FKs back once real logins exist.
 
 CREATE TABLE IF NOT EXISTS categories (
  category_id TEXT NOT NULL PRIMARY KEY,
@@ -68,6 +73,15 @@ CREATE TABLE IF NOT EXISTS product_variants (
  FOREIGN KEY(unit_id) REFERENCES units_of_measurement(unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
+-- NEW: bill of materials for products with product_type = 'COMPOSITE' (the original had no place to store components)
+CREATE TABLE IF NOT EXISTS product_components (
+ component_id TEXT NOT NULL PRIMARY KEY, product_id TEXT NOT NULL, component_variant_id TEXT NOT NULL,
+ qty INTEGER NOT NULL CHECK(qty > 0), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ FOREIGN KEY(product_id) REFERENCES products(product_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+ FOREIGN KEY(component_variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+ UNIQUE(product_id,component_variant_id)
+);
+
 CREATE TABLE IF NOT EXISTS barcodes (
  barcode_id TEXT NOT NULL PRIMARY KEY, variant_id TEXT NOT NULL, barcode_value TEXT NOT NULL UNIQUE,
  barcode_type TEXT NOT NULL CHECK(barcode_type IN ('MANUFACTURER','SUPPLIER','INTERNAL')),
@@ -104,11 +118,14 @@ CREATE TABLE IF NOT EXISTS variant_attribute_values (
 );
 
 CREATE TABLE IF NOT EXISTS stock_balances (
- variant_id TEXT NOT NULL PRIMARY KEY, saleable_qty INTEGER NOT NULL DEFAULT 0,
+ variant_id TEXT NOT NULL PRIMARY KEY,
+ saleable_qty INTEGER NOT NULL DEFAULT 0 CHECK(saleable_qty >= 0),            -- FIX: was unchecked, allowed negative stock
  damaged_qty INTEGER NOT NULL DEFAULT 0 CHECK(damaged_qty >= 0),
  reserved_qty INTEGER NOT NULL DEFAULT 0 CHECK(reserved_qty >= 0),
  avg_unit_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(avg_unit_cost_paise >= 0),
- total_value_paise INTEGER NOT NULL DEFAULT 0, last_movement_at TEXT, updated_at TEXT NOT NULL,
+ total_value_paise INTEGER NOT NULL DEFAULT 0 CHECK(total_value_paise >= 0),  -- FIX: was unchecked
+ last_movement_at TEXT, updated_at TEXT NOT NULL,
+ CHECK(reserved_qty <= saleable_qty),                                         -- FIX: cannot reserve more than is saleable
  FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
@@ -120,7 +137,8 @@ CREATE TABLE IF NOT EXISTS stock_movements (
  unit_cost_paise INTEGER NOT NULL DEFAULT 0 CHECK(unit_cost_paise >= 0),
  reference_type TEXT, reference_id TEXT, reason TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
  FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
- CHECK(NOT (qty_in > 0 AND qty_out > 0))
+ CHECK(NOT (qty_in > 0 AND qty_out > 0)),
+ CHECK(qty_in > 0 OR qty_out > 0)                                             -- FIX: a movement of zero units is meaningless
 );
 
 CREATE TABLE IF NOT EXISTS stock_adjustments (
@@ -146,6 +164,7 @@ CREATE TABLE IF NOT EXISTS stock_counts (
 CREATE TABLE IF NOT EXISTS stock_count_items (
  count_item_id TEXT NOT NULL PRIMARY KEY, count_id TEXT NOT NULL, variant_id TEXT NOT NULL,
  system_qty INTEGER NOT NULL, counted_qty INTEGER NOT NULL CHECK(counted_qty >= 0), variance_qty INTEGER NOT NULL,
+ CHECK(variance_qty = counted_qty - system_qty),                              -- FIX: keep derived column consistent
  FOREIGN KEY(count_id) REFERENCES stock_counts(count_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
  FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
  UNIQUE(count_id,variant_id)
@@ -163,7 +182,8 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
  po_item_id TEXT NOT NULL PRIMARY KEY, po_id TEXT NOT NULL, variant_id TEXT NOT NULL,
  ordered_qty INTEGER NOT NULL CHECK(ordered_qty > 0), expected_unit_cost_paise INTEGER NOT NULL CHECK(expected_unit_cost_paise >= 0),
  FOREIGN KEY(po_id) REFERENCES purchase_orders(po_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
- FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+ FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+ UNIQUE(po_id,variant_id)
 );
 
 CREATE TABLE IF NOT EXISTS goods_receipts (
@@ -202,6 +222,7 @@ CREATE TABLE IF NOT EXISTS purchase_invoice_items (
  taxable_paise INTEGER NOT NULL CHECK(taxable_paise >= 0), gst_rate_bps INTEGER NOT NULL DEFAULT 0 CHECK(gst_rate_bps >= 0),
  cgst_paise INTEGER NOT NULL DEFAULT 0 CHECK(cgst_paise >= 0), sgst_paise INTEGER NOT NULL DEFAULT 0 CHECK(sgst_paise >= 0),
  igst_paise INTEGER NOT NULL DEFAULT 0 CHECK(igst_paise >= 0), itc_eligible INTEGER NOT NULL DEFAULT 1 CHECK(itc_eligible IN (0,1)),
+ CHECK(NOT (igst_paise > 0 AND (cgst_paise > 0 OR sgst_paise > 0))),          -- FIX: GST is either intra-state (CGST+SGST) or inter-state (IGST)
  FOREIGN KEY(purchase_invoice_id) REFERENCES purchase_invoices(purchase_invoice_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
  FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
@@ -226,7 +247,8 @@ CREATE TABLE IF NOT EXISTS purchase_return_items (
 CREATE TABLE IF NOT EXISTS draft_carts (
  cart_id TEXT NOT NULL PRIMARY KEY, user_id TEXT NOT NULL, customer_id TEXT,
  pricing_mode TEXT NOT NULL DEFAULT 'GST_INCLUSIVE' CHECK(pricing_mode IN ('GST_INCLUSIVE','GST_EXCLUSIVE')),
- notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+ notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ FOREIGN KEY(customer_id) REFERENCES customers(customer_id) ON UPDATE NO ACTION ON DELETE RESTRICT -- FIX: missing FK
 );
 
 CREATE TABLE IF NOT EXISTS draft_cart_items (
@@ -234,7 +256,8 @@ CREATE TABLE IF NOT EXISTS draft_cart_items (
  qty INTEGER NOT NULL CHECK(qty > 0), unit_price_paise INTEGER NOT NULL CHECK(unit_price_paise >= 0),
  discount_paise INTEGER NOT NULL DEFAULT 0 CHECK(discount_paise >= 0),
  FOREIGN KEY(cart_id) REFERENCES draft_carts(cart_id) ON UPDATE NO ACTION ON DELETE CASCADE,
- FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+ FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+ UNIQUE(cart_id,variant_id)
 );
 
 CREATE TABLE IF NOT EXISTS sales (
@@ -258,6 +281,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
  taxable_paise INTEGER NOT NULL CHECK(taxable_paise >= 0), gst_rate_bps INTEGER NOT NULL DEFAULT 0 CHECK(gst_rate_bps >= 0),
  cgst_paise INTEGER NOT NULL DEFAULT 0 CHECK(cgst_paise >= 0), sgst_paise INTEGER NOT NULL DEFAULT 0 CHECK(sgst_paise >= 0),
  igst_paise INTEGER NOT NULL DEFAULT 0 CHECK(igst_paise >= 0), line_total_paise INTEGER NOT NULL CHECK(line_total_paise >= 0),
+ CHECK(NOT (igst_paise > 0 AND (cgst_paise > 0 OR sgst_paise > 0))),          -- FIX: CGST/SGST and IGST are mutually exclusive
  FOREIGN KEY(sale_id) REFERENCES sales(sale_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
  FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
@@ -294,6 +318,7 @@ CREATE TABLE IF NOT EXISTS price_history (
  price_history_id TEXT NOT NULL PRIMARY KEY, variant_id TEXT NOT NULL, mrp_paise INTEGER NOT NULL CHECK(mrp_paise >= 0),
  selling_price_paise INTEGER NOT NULL CHECK(selling_price_paise >= 0), effective_from TEXT NOT NULL, effective_to TEXT,
  changed_by TEXT, change_reason TEXT, created_at TEXT NOT NULL,
+ CHECK(effective_to IS NULL OR effective_to >= effective_from),
  FOREIGN KEY(variant_id) REFERENCES product_variants(variant_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
@@ -319,13 +344,15 @@ CREATE TABLE IF NOT EXISTS discount_rules (
  discount_value INTEGER NOT NULL CHECK(discount_value > 0), max_discount_paise INTEGER CHECK(max_discount_paise >= 0),
  min_bill_paise INTEGER NOT NULL DEFAULT 0 CHECK(min_bill_paise >= 0),
  valid_from TEXT NOT NULL, valid_to TEXT, status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')),
- created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ CHECK(discount_type <> 'PERCENT_BPS' OR discount_value <= 10000),            -- FIX: a percentage discount cannot exceed 100%
+ CHECK(valid_to IS NULL OR valid_to >= valid_from)
 );
 
 CREATE TABLE IF NOT EXISTS customers (
  customer_id TEXT NOT NULL PRIMARY KEY, customer_code TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL,
  customer_type TEXT NOT NULL DEFAULT 'INDIVIDUAL' CHECK(customer_type IN ('INDIVIDUAL','BUSINESS')),
- phone TEXT, email TEXT, gstin TEXT, state_code TEXT NOT NULL DEFAULT '27',
+ phone TEXT, email TEXT, gstin TEXT CHECK(gstin IS NULL OR length(gstin) = 15), state_code TEXT NOT NULL DEFAULT '27',
  credit_enabled INTEGER NOT NULL DEFAULT 0 CHECK(credit_enabled IN (0,1)),
  credit_limit_paise INTEGER NOT NULL DEFAULT 0 CHECK(credit_limit_paise >= 0),
  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')),
@@ -334,19 +361,24 @@ CREATE TABLE IF NOT EXISTS customers (
 
 CREATE TABLE IF NOT EXISTS suppliers (
  supplier_id TEXT NOT NULL PRIMARY KEY, supplier_code TEXT NOT NULL UNIQUE, supplier_name TEXT NOT NULL,
- contact_person TEXT, phone TEXT, email TEXT, gstin TEXT, state_code TEXT NOT NULL DEFAULT '27',
+ contact_person TEXT, phone TEXT, email TEXT, gstin TEXT CHECK(gstin IS NULL OR length(gstin) = 15), state_code TEXT NOT NULL DEFAULT '27',
  payment_terms_days INTEGER NOT NULL DEFAULT 0 CHECK(payment_terms_days >= 0),
  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')),
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 
+-- FIX: the original used party_type + party_id with no way to enforce a foreign key.
+-- Now there is one real FK column per party type, and exactly one must be set.
 CREATE TABLE IF NOT EXISTS party_addresses (
  address_id TEXT NOT NULL PRIMARY KEY,
- party_type TEXT NOT NULL CHECK(party_type IN ('CUSTOMER','SUPPLIER')),
- party_id TEXT NOT NULL, address_type TEXT NOT NULL DEFAULT 'BILLING' CHECK(address_type IN ('BILLING','SHIPPING','BOTH')),
+ customer_id TEXT, supplier_id TEXT,
+ address_type TEXT NOT NULL DEFAULT 'BILLING' CHECK(address_type IN ('BILLING','SHIPPING','BOTH')),
  line1 TEXT NOT NULL, line2 TEXT, city TEXT NOT NULL, state TEXT NOT NULL, state_code TEXT NOT NULL,
  postal_code TEXT, is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0,1)),
- created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ CHECK((customer_id IS NOT NULL AND supplier_id IS NULL) OR (customer_id IS NULL AND supplier_id IS NOT NULL)),
+ FOREIGN KEY(customer_id) REFERENCES customers(customer_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+ FOREIGN KEY(supplier_id) REFERENCES suppliers(supplier_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS supplier_variant_mappings (
@@ -394,12 +426,15 @@ CREATE TABLE IF NOT EXISTS refunds (
  FOREIGN KEY(payment_method_id) REFERENCES payment_methods(payment_method_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
+-- Polymorphic by design (source/target can be several tables), so SQLite cannot enforce FKs here.
+-- Validate in the application layer or add triggers.
 CREATE TABLE IF NOT EXISTS payment_allocations (
  allocation_id TEXT NOT NULL PRIMARY KEY,
  source_type TEXT NOT NULL CHECK(source_type IN ('RECEIPT','SUPPLIER_PAYMENT','REFUND')),
  source_id TEXT NOT NULL,
  target_type TEXT NOT NULL CHECK(target_type IN ('SALE','PURCHASE_INVOICE','SALE_RETURN')),
- target_id TEXT NOT NULL, allocated_paise INTEGER NOT NULL CHECK(allocated_paise > 0), created_at TEXT NOT NULL
+ target_id TEXT NOT NULL, allocated_paise INTEGER NOT NULL CHECK(allocated_paise > 0), created_at TEXT NOT NULL,
+ UNIQUE(source_type,source_id,target_type,target_id)                           -- FIX: prevents double allocation of the same pair
 );
 
 CREATE TABLE IF NOT EXISTS financial_accounts (
@@ -408,12 +443,14 @@ CREATE TABLE IF NOT EXISTS financial_accounts (
  bank_name TEXT, account_no_masked TEXT, ifsc_code TEXT, gl_account_id TEXT NOT NULL,
  opening_balance_paise INTEGER NOT NULL DEFAULT 0,
  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')),
- created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ FOREIGN KEY(gl_account_id) REFERENCES chart_of_accounts(gl_account_id) ON UPDATE NO ACTION ON DELETE RESTRICT -- FIX: missing FK
 );
 
 CREATE TABLE IF NOT EXISTS expense_categories (
  expense_category_id TEXT NOT NULL PRIMARY KEY, category_name TEXT NOT NULL UNIQUE, gl_account_id TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')), created_at TEXT NOT NULL
+ status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','INACTIVE')), created_at TEXT NOT NULL,
+ FOREIGN KEY(gl_account_id) REFERENCES chart_of_accounts(gl_account_id) ON UPDATE NO ACTION ON DELETE RESTRICT -- FIX: missing FK
 );
 
 CREATE TABLE IF NOT EXISTS expenses (
@@ -438,7 +475,8 @@ CREATE TABLE IF NOT EXISTS day_closings (
  expected_cash_paise INTEGER NOT NULL, actual_cash_paise INTEGER NOT NULL, variance_paise INTEGER NOT NULL,
  upi_total_paise INTEGER NOT NULL DEFAULT 0, card_total_paise INTEGER NOT NULL DEFAULT 0,
  status TEXT NOT NULL DEFAULT 'CLOSED' CHECK(status IN ('OPEN','CLOSED','ADJUSTED')),
- closed_by TEXT NOT NULL, created_at TEXT NOT NULL
+ closed_by TEXT NOT NULL, created_at TEXT NOT NULL,
+ CHECK(variance_paise = actual_cash_paise - expected_cash_paise)               -- FIX: keep derived column consistent
 );
 
 CREATE TABLE IF NOT EXISTS bank_reconciliations (
@@ -461,7 +499,9 @@ CREATE TABLE IF NOT EXISTS chart_of_accounts (
 CREATE TABLE IF NOT EXISTS accounting_periods (
  period_id TEXT NOT NULL PRIMARY KEY, fy_id TEXT NOT NULL, period_name TEXT NOT NULL,
  start_date TEXT NOT NULL, end_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','LOCKED','CLOSED')),
- FOREIGN KEY(fy_id) REFERENCES financial_years(fy_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+ CHECK(end_date >= start_date),
+ FOREIGN KEY(fy_id) REFERENCES financial_years(fy_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+ UNIQUE(fy_id,period_name)
 );
 
 CREATE TABLE IF NOT EXISTS journal_entries (
@@ -472,6 +512,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
  FOREIGN KEY(reversed_by_journal_id) REFERENCES journal_entries(journal_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
+-- Polymorphic party_id (customer or supplier) cannot carry a real FK; validate in the app.
 CREATE TABLE IF NOT EXISTS journal_lines (
  journal_line_id TEXT NOT NULL PRIMARY KEY, journal_id TEXT NOT NULL, gl_account_id TEXT NOT NULL,
  debit_paise INTEGER NOT NULL DEFAULT 0 CHECK(debit_paise >= 0),
@@ -479,7 +520,9 @@ CREATE TABLE IF NOT EXISTS journal_lines (
  party_type TEXT CHECK(party_type IS NULL OR party_type IN ('CUSTOMER','SUPPLIER')), party_id TEXT,
  FOREIGN KEY(journal_id) REFERENCES journal_entries(journal_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
  FOREIGN KEY(gl_account_id) REFERENCES chart_of_accounts(gl_account_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
- CHECK(NOT (debit_paise > 0 AND credit_paise > 0))
+ CHECK(NOT (debit_paise > 0 AND credit_paise > 0)),
+ CHECK(debit_paise > 0 OR credit_paise > 0),                                   -- FIX: a line must carry an amount
+ CHECK((party_type IS NULL) = (party_id IS NULL))                              -- FIX: type and id go together
 );
 
 CREATE TABLE IF NOT EXISTS tax_categories (
@@ -493,6 +536,9 @@ CREATE TABLE IF NOT EXISTS tax_rates (
  total_rate_bps INTEGER NOT NULL CHECK(total_rate_bps >= 0), cgst_rate_bps INTEGER NOT NULL CHECK(cgst_rate_bps >= 0),
  sgst_rate_bps INTEGER NOT NULL CHECK(sgst_rate_bps >= 0), igst_rate_bps INTEGER NOT NULL CHECK(igst_rate_bps >= 0),
  effective_from TEXT NOT NULL, effective_to TEXT, created_at TEXT NOT NULL,
+ CHECK(cgst_rate_bps + sgst_rate_bps = total_rate_bps),                        -- FIX: rate components must add up
+ CHECK(igst_rate_bps = total_rate_bps),
+ CHECK(effective_to IS NULL OR effective_to >= effective_from),
  FOREIGN KEY(tax_category_id) REFERENCES tax_categories(tax_category_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
@@ -513,22 +559,25 @@ CREATE TABLE IF NOT EXISTS tax_transactions (
 );
 
 CREATE TABLE IF NOT EXISTS store_profiles (
- store_id TEXT NOT NULL PRIMARY KEY, store_name TEXT NOT NULL, legal_name TEXT NOT NULL, gstin TEXT,
+ store_id TEXT NOT NULL PRIMARY KEY, store_name TEXT NOT NULL, legal_name TEXT NOT NULL,
+ gstin TEXT CHECK(gstin IS NULL OR length(gstin) = 15),
  state_code TEXT NOT NULL, address TEXT NOT NULL, phone TEXT, email TEXT, logo_ref TEXT, updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS financial_years (
  fy_id TEXT NOT NULL PRIMARY KEY, fy_code TEXT NOT NULL UNIQUE, start_date TEXT NOT NULL, end_date TEXT NOT NULL,
  is_current INTEGER NOT NULL DEFAULT 0 CHECK(is_current IN (0,1)),
- status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','CLOSED'))
+ status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','CLOSED')),
+ CHECK(end_date > start_date)
 );
 
 CREATE TABLE IF NOT EXISTS document_sequences (
  sequence_id TEXT NOT NULL PRIMARY KEY, sequence_type TEXT NOT NULL, prefix TEXT NOT NULL, fy_id TEXT,
  next_number INTEGER NOT NULL DEFAULT 1 CHECK(next_number > 0), number_width INTEGER NOT NULL DEFAULT 6 CHECK(number_width > 0),
  updated_at TEXT NOT NULL,
- FOREIGN KEY(fy_id) REFERENCES financial_years(fy_id) ON UPDATE NO ACTION ON DELETE RESTRICT,
- UNIQUE(sequence_type,fy_id)
+ FOREIGN KEY(fy_id) REFERENCES financial_years(fy_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+ -- FIX: UNIQUE(sequence_type,fy_id) removed; it did not protect rows where fy_id IS NULL
+ -- (NULLs are distinct in SQLite). Replaced by a unique index below.
 );
 
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -551,7 +600,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS roles (
  role_id TEXT NOT NULL PRIMARY KEY, role_code TEXT NOT NULL UNIQUE, role_name TEXT NOT NULL,
- max_discount_bps INTEGER NOT NULL DEFAULT 0 CHECK(max_discount_bps >= 0),
+ max_discount_bps INTEGER NOT NULL DEFAULT 0 CHECK(max_discount_bps BETWEEN 0 AND 10000),
  is_system INTEGER NOT NULL DEFAULT 0 CHECK(is_system IN (0,1)), created_at TEXT NOT NULL
 );
 
@@ -586,7 +635,8 @@ CREATE TABLE IF NOT EXISTS daily_metric_snapshots (
 
 CREATE TABLE IF NOT EXISTS saved_report_configs (
  report_config_id TEXT NOT NULL PRIMARY KEY, report_type TEXT NOT NULL, config_name TEXT NOT NULL,
- filter_json TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+ filter_json TEXT NOT NULL CHECK(json_valid(filter_json)),                    -- FIX: reject malformed JSON
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL,
  FOREIGN KEY(created_by) REFERENCES users(user_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
@@ -597,6 +647,7 @@ CREATE TABLE IF NOT EXISTS report_export_logs (
  FOREIGN KEY(exported_by) REFERENCES users(user_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 
+-- ---------- Indexes ----------
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_subcategory ON products(subcategory_id);
 CREATE INDEX IF NOT EXISTS idx_variants_product ON product_variants(product_id);
@@ -613,3 +664,37 @@ CREATE INDEX IF NOT EXISTS idx_tax_transactions_date ON tax_transactions(doc_dat
 CREATE INDEX IF NOT EXISTS idx_journal_entries_date ON journal_entries(entry_date);
 CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_lines(gl_account_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type,entity_id);
+
+-- NEW: indexes on foreign keys that were unindexed (speeds joins, and parent deletes/updates)
+CREATE INDEX IF NOT EXISTS idx_journal_lines_journal ON journal_lines(journal_id);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_reference ON journal_entries(reference_type,reference_id);
+CREATE INDEX IF NOT EXISTS idx_po_items_po ON purchase_order_items(po_id);
+CREATE INDEX IF NOT EXISTS idx_grn_items_grn ON goods_receipt_items(grn_id);
+CREATE INDEX IF NOT EXISTS idx_grn_po ON goods_receipts(po_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_invoices_supplier_date ON purchase_invoices(supplier_id,invoice_date);
+CREATE INDEX IF NOT EXISTS idx_purchase_return_items_return ON purchase_return_items(purchase_return_id);
+CREATE INDEX IF NOT EXISTS idx_sale_returns_sale ON sale_returns(original_sale_id);
+CREATE INDEX IF NOT EXISTS idx_sale_return_items_return ON sale_return_items(sale_return_id);
+CREATE INDEX IF NOT EXISTS idx_sale_return_items_orig ON sale_return_items(original_sale_item_id);
+CREATE INDEX IF NOT EXISTS idx_receipts_customer_date ON receipts(customer_id,receipt_date);
+CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier_date ON supplier_payments(supplier_id,payment_date);
+CREATE INDEX IF NOT EXISTS idx_refunds_return ON refunds(sale_return_id);
+CREATE INDEX IF NOT EXISTS idx_payment_alloc_source ON payment_allocations(source_type,source_id);
+CREATE INDEX IF NOT EXISTS idx_payment_alloc_target ON payment_allocations(target_type,target_id);
+CREATE INDEX IF NOT EXISTS idx_price_history_variant ON price_history(variant_id,effective_from);
+CREATE INDEX IF NOT EXISTS idx_stock_adj_items_adj ON stock_adjustment_items(adjustment_id);
+CREATE INDEX IF NOT EXISTS idx_party_addresses_customer ON party_addresses(customer_id);
+CREATE INDEX IF NOT EXISTS idx_party_addresses_supplier ON party_addresses(supplier_id);
+CREATE INDEX IF NOT EXISTS idx_hsn_tax_category ON hsn_codes(default_tax_category_id);
+CREATE INDEX IF NOT EXISTS idx_tax_rates_category ON tax_rates(tax_category_id,effective_from);
+CREATE INDEX IF NOT EXISTS idx_products_hsn ON products(hsn_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+
+-- NEW: business-rule uniqueness that plain UNIQUE constraints cannot express
+CREATE UNIQUE INDEX IF NOT EXISTS uq_variant_one_default ON product_variants(product_id) WHERE is_default_variant = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_barcode_one_primary ON barcodes(variant_id) WHERE is_primary = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_one_current_fy ON financial_years(is_current) WHERE is_current = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_price_one_open ON price_history(variant_id) WHERE effective_to IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_doc_sequence ON document_sequences(sequence_type, COALESCE(fy_id,''));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_one_default_address_customer ON party_addresses(customer_id,address_type) WHERE is_default = 1 AND customer_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_one_default_address_supplier ON party_addresses(supplier_id,address_type) WHERE is_default = 1 AND supplier_id IS NOT NULL;

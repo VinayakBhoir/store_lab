@@ -19,14 +19,14 @@ def _blueprints():
     from modules.returns import bp as returns_bp          # MIGRATED
     from modules.dashboard import bp as dashboard_bp      # MIGRATED
     from modules.testing import bp as testing_bp
-    from dashboard_old import bp as dashboard_bp
-    from suppliers_old import bp as suppliers_bp
-    from inventory_old import bp as inventory_bp
-    from purchases_old import bp as purchases_bp
-    from customers_old import bp as customers_bp
-    from sales_old import bp as sales_bp
-    from payments_old import bp as payments_bp
-    from returns_old import bp as returns_bp
+    # from dashboard_old import bp as dashboard_bp
+    # from suppliers_old import bp as suppliers_bp
+    # from inventory_old import bp as inventory_bp
+    # from purchases_old import bp as purchases_bp
+    # from customers_old import bp as customers_bp
+    # from sales_old import bp as sales_bp
+    # from payments_old import bp as payments_bp
+    # from returns_old import bp as returns_bp
 
     return [
         dashboard_bp,

@@ -31,7 +31,8 @@ def supplier_history(sid):
 
 
 def addresses_of(sid):
-    return _by_supplier("SELECT * FROM party_addresses WHERE party_type='SUPPLIER' AND party_id=?", sid)
+    # New schema: party_addresses has a real supplier_id column (no party_type/party_id).
+    return _by_supplier("SELECT * FROM party_addresses WHERE supplier_id=?", sid)
 
 
 def mappings_of(sid):

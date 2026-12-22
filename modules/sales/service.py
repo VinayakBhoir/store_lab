@@ -137,6 +137,10 @@ def cancel_sale(tx, f, raw, sid):
 def seed_payment_data(tx, f, raw):
     stamp = now()
     for code, name in [("CASH", "Cash"), ("UPI", "UPI"), ("BANK", "Bank transfer")]:
+        # financial_accounts.gl_account_id is a real foreign key, so each test account
+        # needs its own ledger account (chart_of_accounts row) first.
+        tx.execute("INSERT OR IGNORE INTO chart_of_accounts VALUES (?,?,?,'ASSET','DEBIT',NULL,0,'ACTIVE',?)",
+                   (f"gl-{code}", f"T-{code}", f"Test {name} ledger", stamp))
         tx.execute("INSERT OR IGNORE INTO financial_accounts VALUES (?,?,?,NULL,NULL,NULL,?,0,'ACTIVE',?,?)",
                    (f"fa-{code}", f"Test {name} account", code, f"gl-{code}", stamp, stamp))
         tx.execute("INSERT OR IGNORE INTO payment_methods VALUES (?,?,?,?,1,?)",

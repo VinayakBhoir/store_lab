@@ -17,6 +17,8 @@ from customers_old import bp as customers_bp
 from sales_old import bp as sales_bp
 from payments_old import bp as payments_bp
 from returns_old import bp as returns_bp
+from modules.database_tools import seed as database_seed
+from modules.database_tools import routes as database_routes
 
 
 
@@ -29,6 +31,8 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = secrets.token_hex(16)
 
 app.teardown_appcontext(db.close_db)
+
+database_routes.register_routes(app)
 
 
 # --------------------------------------------------
@@ -195,6 +199,46 @@ def backup():
         flash(f"Backup failed: {exc}", "error")
 
     return redirect(url_for("home"))
+
+
+# seed
+@app.post("/database/seed")
+def seed_sample_data():
+    try:
+        # Create a recoverable copy before changing the store database.
+        backup_name = db.backup()
+
+        changed_rows = database_seed.seed_sample_data()
+
+        oplog.record(
+            "Load sample data",
+            True,
+            input="database/sample_seed_data.sql",
+            expected=f"Sample data loaded; {config.EXPECTED_TABLES} tables checked",
+            actual=f"{changed_rows} rows inserted or changed",
+            changes=f"Backup created: {backup_name}"
+        )
+
+        flash(
+            f"Sample data loaded successfully. {changed_rows} rows changed. "
+            f"Backup: backups/{backup_name}",
+            "ok"
+        )
+
+    except Exception as exc:
+        oplog.record(
+            "Load sample data",
+            False,
+            input="database/sample_seed_data.sql",
+            expected="Sample data loaded with no integrity or foreign-key errors",
+            actual="Seed operation failed",
+            changes="Database transaction rolled back if it had started",
+            error=str(exc)
+        )
+        flash(f"Sample-data import failed: {exc}", "error")
+
+    return redirect(url_for("home"))
+
 
 
 # --------------------------------------------------

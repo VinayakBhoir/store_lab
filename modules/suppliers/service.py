@@ -56,11 +56,14 @@ def add_address(tx, f, raw, sid):
     default = int("is_default" in f)
 
     if default and not raw:
+        # In raw mode this is skipped on purpose, so the unique index
+        # uq_one_default_address_supplier (one default per supplier + address_type)
+        # is what rejects a second default.
         tx.execute(
             """
             UPDATE party_addresses
             SET is_default=0
-            WHERE party_type='SUPPLIER' AND party_id=?
+            WHERE supplier_id=?
             """,
             (sid,),
         )
@@ -78,9 +81,10 @@ def add_address(tx, f, raw, sid):
         )
     }
 
+    # New schema: one real FK column per party type; exactly one must be set.
     values.update(
-        party_type="SUPPLIER",
-        party_id=sid,
+        customer_id=None,
+        supplier_id=sid,
         is_default=default,
         created_at=now(),
         updated_at=now(),
@@ -117,7 +121,7 @@ def remove_record(tx, raw, sid, address_id, mapping_id):
 
     if address_id:
         tx.execute(
-            "DELETE FROM party_addresses WHERE address_id=? AND party_id=?",
+            "DELETE FROM party_addresses WHERE address_id=? AND supplier_id=?",
             (address_id, sid),
         )
 
@@ -135,11 +139,13 @@ def remove_record(tx, raw, sid, address_id, mapping_id):
             tx.execute(
                 """
                 DELETE FROM party_addresses
-                WHERE party_type='SUPPLIER' AND party_id=?
+                WHERE supplier_id=?
                 """,
                 (sid,),
             )
 
+        # In raw mode the addresses are left in place: the foreign key on
+        # party_addresses.supplier_id (ON DELETE RESTRICT) now blocks this delete.
         tx.execute(
             "DELETE FROM suppliers WHERE supplier_id=?",
             (sid,),

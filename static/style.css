@@ -1,18 +1,145 @@
+
 * { box-sizing: border-box; }
-body { margin: 0; display: flex; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; color: #17212b; background: #f7f9fa; }
-nav { width: 210px; min-height: 100vh; padding: 16px; background: #163c46; display: flex; flex-direction: column; gap: 6px; }
-nav strong, nav a { color: #fff; }
-nav a { text-decoration: none; padding: 3px 0; }
-nav a:hover { text-decoration: underline; }
-main { flex: 1; min-width: 0; padding: 24px; }
-table { border-collapse: collapse; background: #fff; margin-bottom: 16px; }
-th, td { border: 1px solid #cfd8dc; padding: 6px 10px; text-align: left; white-space: nowrap; }
-.scroll { overflow-x: auto; }
-form { display: inline-block; margin-right: 8px; }
-button, select { font: inherit; padding: 6px 12px; }
-.flash { padding: 10px; border-left: 4px solid; background: #fff; }
-.ok { border-color: #287a3e; }
-.error { border-color: #b3261e; }
-@media (max-width: 700px) { body { display: block; } nav { width: auto; min-height: 0; flex-flow: row wrap; gap: 12px; } }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 12px 0; align-items: end; }
-.grid input:not([type=checkbox]), .grid select { display: block; width: 100%; font: inherit; padding: 5px; }
+
+body {
+  margin: 0;
+  display: flex;
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: #e2e8f0;
+  background: #121820;
+}
+
+nav {
+  width: 210px;
+  min-height: 100vh;
+  padding: 16px;
+  background: #0b2530;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+nav strong, nav a {
+  color: #f1f5f9;
+}
+
+nav a {
+  text-decoration: none;
+  padding: 3px 0;
+}
+
+nav a:hover {
+  color: #38bdf8;
+  text-decoration: underline;
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+  padding: 24px;
+}
+
+table {
+  border-collapse: collapse;
+  background: #1e293b;
+  color: #e2e8f0;
+  margin-bottom: 16px;
+}
+
+th, td {
+  border: 1px solid #334155;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  background: #263548;
+  color: #f8fafc;
+}
+
+tr:hover {
+  background: #29384b;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+form {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+button, select {
+  font: inherit;
+  padding: 6px 12px;
+  color: #e2e8f0;
+  background: #263548;
+  border: 1px solid #475569;
+  border-radius: 4px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  background: #334155;
+}
+
+input {
+  color: #e2e8f0;
+  background: #1e293b;
+  border: 1px solid #475569;
+  border-radius: 4px;
+}
+
+input:focus, select:focus, button:focus {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.flash {
+  padding: 10px;
+  border-left: 4px solid;
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+.ok {
+  border-color: #22c55e;
+}
+
+.error {
+  border-color: #ef4444;
+}
+
+@media (max-width: 700px) {
+  body {
+    display: block;
+  }
+
+  nav {
+    width: auto;
+    min-height: 0;
+    flex-flow: row wrap;
+    gap: 12px;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+  align-items: end;
+}
+
+.grid input:not([type=checkbox]),
+.grid select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  padding: 5px;
+}

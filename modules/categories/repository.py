@@ -16,12 +16,13 @@ def snapshot():
     return out
 
 
-def search_categories(q):
+def search_categories(q, status=""):
     return db.get_db().execute(
         "SELECT c.*, (SELECT COUNT(*) FROM subcategories s WHERE s.category_id=c.category_id) AS subs, "
         "(SELECT COUNT(*) FROM products p WHERE p.category_id=c.category_id) AS products "
-        "FROM categories c WHERE COALESCE(c.category_name,'') LIKE ? OR COALESCE(c.category_code,'') LIKE ? "
-        "ORDER BY c.category_name", (f"%{q}%", f"%{q}%")).fetchall()
+        "FROM categories c WHERE (COALESCE(c.category_name,'') LIKE ? OR COALESCE(c.category_code,'') LIKE ?) "
+        "AND (?='' OR c.status=?) ORDER BY c.category_name",
+        (f"%{q}%", f"%{q}%", status, status)).fetchall()
 
 
 def get_category(cid):

@@ -41,10 +41,13 @@ CHECKS = {
         "(target_type='SALE' AND target_id NOT IN (SELECT sale_id FROM sales)) OR "
         "(target_type='PURCHASE_INVOICE' AND target_id NOT IN (SELECT purchase_invoice_id FROM purchase_invoices)) OR "
         "(target_type='SALE_RETURN' AND target_id NOT IN (SELECT sale_return_id FROM sale_returns))",
+    # New schema: party_addresses has customer_id and supplier_id columns.
+    # Exactly one must be set, and it must point at a real customer/supplier.
     "Addresses belong to a real party":
-        "SELECT address_id, party_type FROM party_addresses WHERE "
-        "(party_type='CUSTOMER' AND party_id NOT IN (SELECT customer_id FROM customers)) OR "
-        "(party_type='SUPPLIER' AND party_id NOT IN (SELECT supplier_id FROM suppliers))",
+        "SELECT address_id, customer_id, supplier_id FROM party_addresses WHERE "
+        "(customer_id IS NULL) = (supplier_id IS NULL) OR "
+        "(customer_id IS NOT NULL AND customer_id NOT IN (SELECT customer_id FROM customers)) OR "
+        "(supplier_id IS NOT NULL AND supplier_id NOT IN (SELECT supplier_id FROM suppliers))",
     "Selling price is not above MRP":
         "SELECT variant_id, mrp_paise, selling_price_paise FROM price_history WHERE selling_price_paise>mrp_paise",
     "One current price per variant":

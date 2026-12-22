@@ -27,4 +27,5 @@ def customer_history(cid):
 
 
 def addresses_of(cid):
-    return _by_customer("SELECT * FROM party_addresses WHERE party_type='CUSTOMER' AND party_id=?", cid)
+    # New schema: party_addresses has a real customer_id column (no party_type/party_id).
+    return _by_customer("SELECT * FROM party_addresses WHERE customer_id=?", cid)
