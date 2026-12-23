@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_forms.html" import label_text %}
 {% block content %}
 <h1>Stock movements</h1>
 <p><a href="{{ url_for('inventory.index') }}">Back to inventory</a></p>
 <form class="grid"><input type="hidden" name="variant" value="{{ vid }}">
-<label>Movement type<select name="type"><option value="">All</option>{% for k in kinds %}<option {% if k == kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label><button>Filter</button></form>
+<label>{{ label_text("Movement type", "stock_movements.movement_type") }}<select name="type"><option value="">All</option>{% for k in kinds %}<option {% if k == kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></label><button>Filter</button></form>
 {% if rows %}<div class="scroll"><table><tr><th>Time</th><th>SKU</th><th>Type</th><th>Bucket</th><th>In</th><th>Out</th><th>Unit cost</th><th>Reason</th></tr>
 {% for r in rows %}<tr><td>{{ r.created_at }}</td><td>{{ r.sku }}</td><td>{{ r.movement_type }}</td><td>{{ r.stock_bucket }}</td><td>{{ r.qty_in }}</td><td>{{ r.qty_out }}</td><td>{{ r.unit_cost_paise | rupees if r.unit_cost_paise is number else r.unit_cost_paise }}</td><td>{{ r.reason or "" }}</td></tr>{% endfor %}
 </table></div>{% else %}<p>No movements yet.</p>{% endif %}

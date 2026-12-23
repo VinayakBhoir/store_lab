@@ -5,9 +5,9 @@
 <p><a href="{{ url_for('products.create') }}">Create product</a></p>
 <form method="post" action="{{ url_for('products.seed') }}"><button>Add test seed data</button></form>
 <form class="grid">
-  {{ ui.text("q", "Search name, code, SKU or barcode", request.args.get("q")) }}
-  {{ ui.select("category_id", "Category", categories, request.args.get("category_id"), "All") }}
-  {{ ui.select("status", "Status", [("ACTIVE","Active"),("DISCONTINUED","Discontinued"),("ARCHIVED","Archived")], request.args.get("status"), "All") }}
+  {{ ui.text("q", "Search name, code, SKU or barcode", request.args.get("q"), "products.product_name / product_code, product_variants.sku, barcodes.barcode_value") }}
+  {{ ui.select("category_id", "Category", categories, request.args.get("category_id"), "All", "products.category_id") }}
+  {{ ui.select("status", "Status", [("ACTIVE","Active"),("DISCONTINUED","Discontinued"),("ARCHIVED","Archived")], request.args.get("status"), "All", "products.status") }}
   {{ ui.select("sort", "Sort by", [("name","Name"),("newest","Newest"),("price","Price")], request.args.get("sort"), "Name") }}
   <button>Apply</button>
 </form>

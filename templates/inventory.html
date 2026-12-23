@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_forms.html" import label_text %}
 {% block content %}
 <h1>Inventory</h1>
 <p><a href="{{ url_for('inventory.history') }}">All stock movements</a></p>
-<form class="grid"><label>Search SKU or product<input name="q" value="{{ q }}"></label>
+<form class="grid"><label>{{ label_text("Search SKU or product", "product_variants.sku / products.product_name") }}<input name="q" value="{{ q }}"></label>
 <label><input type="checkbox" name="low" {% if low %}checked{% endif %}> Low stock only</label><button>Apply</button></form>
 {% if rows %}<div class="scroll"><table>
 <tr><th>SKU</th><th>Product</th><th>Saleable</th><th>Damaged</th><th>Reserved</th><th>Reorder level</th><th>Average cost</th><th>Value</th><th>Matches movements</th><th></th></tr>
@@ -12,12 +13,12 @@
 </table></div>{% else %}<p>No variants found.</p>{% endif %}
 <h2>Change stock</h2>
 <form method="post" class="grid">
-  <label>Product variant<select name="variant_id"><option value="">Choose</option>{% for v in variants %}<option value="{{ v.variant_id }}">{{ v.sku }} ({{ v.product_name }})</option>{% endfor %}<option value="missing-id">Nonexistent variant (test)</option></select></label>
-  <label>Action<select name="action">{% for key, item in actions.items() %}<option value="{{ key }}">{{ item[0] }}</option>{% endfor %}</select></label>
-  <label>Stock bucket<select name="bucket"><option>SALEABLE</option><option>DAMAGED</option></select></label>
-  <label>Quantity<input name="quantity"></label>
-  <label>Unit cost (₹, incoming only)<input name="cost"></label>
-  <label>Reason<input name="reason"></label>
+  <label>{{ label_text("Product variant", "stock_movements.variant_id") }}<select name="variant_id"><option value="">Choose</option>{% for v in variants %}<option value="{{ v.variant_id }}">{{ v.sku }} ({{ v.product_name }})</option>{% endfor %}<option value="missing-id">Nonexistent variant (test)</option></select></label>
+  <label>{{ label_text("Action", "stock_movements.movement_type") }}<select name="action">{% for key, item in actions.items() %}<option value="{{ key }}">{{ item[0] }}</option>{% endfor %}</select></label>
+  <label>{{ label_text("Stock bucket", "stock_movements.stock_bucket") }}<select name="bucket"><option>SALEABLE</option><option>DAMAGED</option></select></label>
+  <label>{{ label_text("Quantity", "stock_movements.qty_in / qty_out") }}<input name="quantity"></label>
+  <label>{{ label_text("Unit cost (₹, incoming only)", "stock_movements.unit_cost_paise") }}<input name="cost"></label>
+  <label>{{ label_text("Reason", "stock_movements.reason") }}<input name="reason"></label>
   <label><input type="checkbox" name="raw"> Skip app validation</label>
   <label><input type="checkbox" name="fail"> Simulate failure (rollback test)</label>
   <button>Post stock change</button>

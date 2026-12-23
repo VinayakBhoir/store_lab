@@ -1,10 +1,12 @@
+{% from "_forms.html" import label_text %}
+
 {% macro fields(c) %}
 {% for key, label in [("customer_name","Name"),("customer_code","Code"),("phone","Phone"),("email","Email"),("gstin","GSTIN"),("state_code","State code")] %}
-<label>{{ label }}<input name="{{ key }}" value="{{ c[key] if c[key] is not none else '' }}"></label>
+<label>{{ label_text(label, "customers." ~ key) }}<input name="{{ key }}" value="{{ c[key] if c[key] is not none else '' }}"></label>
 {% endfor %}
-<label>Type<select name="customer_type"><option>INDIVIDUAL</option><option {% if c["customer_type"] == "BUSINESS" %}selected{% endif %}>BUSINESS</option></select></label>
-<label>Status<select name="status"><option>ACTIVE</option><option {% if c["status"] == "INACTIVE" %}selected{% endif %}>INACTIVE</option></select></label>
-<label><input type="checkbox" name="credit_enabled" {% if c["credit_enabled"] %}checked{% endif %}> Credit enabled</label>
-<label>Credit limit (₹)<input name="credit_limit" value="{{ '%.2f'|format(c['credit_limit_paise']/100) if c['credit_limit_paise'] is number else c['credit_limit_paise'] }}"></label>
+<label>{{ label_text("Type", "customers.customer_type") }}<select name="customer_type"><option>INDIVIDUAL</option><option {% if c["customer_type"] == "BUSINESS" %}selected{% endif %}>BUSINESS</option></select></label>
+<label>{{ label_text("Status", "customers.status") }}<select name="status"><option>ACTIVE</option><option {% if c["status"] == "INACTIVE" %}selected{% endif %}>INACTIVE</option></select></label>
+<label><input type="checkbox" name="credit_enabled" {% if c["credit_enabled"] %}checked{% endif %}> Credit enabled <code class="db-field-name">customers.credit_enabled</code></label>
+<label>{{ label_text("Credit limit (₹)", "customers.credit_limit_paise") }}<input name="credit_limit" value="{{ '%.2f'|format(c['credit_limit_paise']/100) if c['credit_limit_paise'] is number else c['credit_limit_paise'] }}"></label>
 <label><input type="checkbox" name="raw"> Skip app validation</label>
 {% endmacro %}

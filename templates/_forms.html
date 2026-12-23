@@ -1,30 +1,32 @@
-{% macro select(name, label, items, value, blank="None") %}
-<label>{{ label }}<select name="{{ name }}"><option value="">{{ blank }}</option>
+{% macro label_text(label, column=none) %}<span class="field-label">{{ label }}{% if column %} <code class="db-field-name">{{ column }}</code>{% endif %}</span>{% endmacro %}
+
+{% macro select(name, label, items, value, blank="None", column=none) %}
+<label>{{ label_text(label, column) }}<select name="{{ name }}"><option value="">{{ blank }}</option>
 {% for id, text in items %}<option value="{{ id }}" {% if id == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
 </select></label>
 {% endmacro %}
 
-{% macro text(name, label, value) %}<label>{{ label }}<input name="{{ name }}" value="{{ value if value is not none else '' }}"></label>{% endmacro %}
+{% macro text(name, label, value, column=none) %}<label>{{ label_text(label, column) }}<input name="{{ name }}" value="{{ value if value is not none else '' }}"></label>{% endmacro %}
 
 {% macro product(v, categories, subcategories, brands) %}
-{{ text("product_name", "Product name", v.get("product_name")) }}
-{{ text("product_code", "Product code (optional)", v.get("product_code")) }}
-{{ text("description", "Description", v.get("description")) }}
-{{ select("category_id", "Category", categories + [("missing-id", "Nonexistent category (test)")], v.get("category_id")) }}
-{{ select("subcategory_id", "Subcategory", subcategories, v.get("subcategory_id")) }}
-{{ select("brand_id", "Brand", brands, v.get("brand_id")) }}
-{{ select("status", "Status", [("ACTIVE","Active"),("DISCONTINUED","Discontinued"),("ARCHIVED","Archived")], v.get("status"), "Active (default)") }}
+{{ text("product_name", "Product name", v.get("product_name"), "products.product_name") }}
+{{ text("product_code", "Product code (optional)", v.get("product_code"), "products.product_code") }}
+{{ text("description", "Description", v.get("description"), "products.description") }}
+{{ select("category_id", "Category", categories + [("missing-id", "Nonexistent category (test)")], v.get("category_id"), column="products.category_id") }}
+{{ select("subcategory_id", "Subcategory", subcategories, v.get("subcategory_id"), column="products.subcategory_id") }}
+{{ select("brand_id", "Brand", brands, v.get("brand_id"), column="products.brand_id") }}
+{{ select("status", "Status", [("ACTIVE","Active"),("DISCONTINUED","Discontinued"),("ARCHIVED","Archived")], v.get("status"), "Active (default)", "products.status") }}
 {% endmacro %}
 
 {% macro variant(v, units) %}
-{{ text("sku", "SKU", v.get("sku")) }}
-{{ text("variant_name", "Variant name", v.get("variant_name")) }}
-{{ select("unit_id", "Unit", units, v.get("unit_id")) }}
-{{ text("reorder_level", "Reorder level", v.get("reorder_level")) }}
-{{ text("mrp", "MRP (₹)", v.get("mrp")) }}
-{{ text("price", "Selling price (₹)", v.get("price")) }}
-{{ text("barcode", "Add barcode", v.get("barcode")) }}
-{{ select("variant_status", "Variant status", [("ACTIVE","Active"),("INACTIVE","Inactive")], v.get("variant_status"), "Active (default)") }}
+{{ text("sku", "SKU", v.get("sku"), "product_variants.sku") }}
+{{ text("variant_name", "Variant name", v.get("variant_name"), "product_variants.variant_name") }}
+{{ select("unit_id", "Unit", units, v.get("unit_id"), column="product_variants.unit_id") }}
+{{ text("reorder_level", "Reorder level", v.get("reorder_level"), "product_variants.reorder_level") }}
+{{ text("mrp", "MRP (₹)", v.get("mrp"), "price_history.mrp_paise") }}
+{{ text("price", "Selling price (₹)", v.get("price"), "price_history.selling_price_paise") }}
+{{ text("barcode", "Add barcode", v.get("barcode"), "barcodes.barcode_value") }}
+{{ select("variant_status", "Variant status", [("ACTIVE","Active"),("INACTIVE","Inactive")], v.get("variant_status"), "Active (default)", "product_variants.status") }}
 {% endmacro %}
 
 {% macro raw() %}<label><input type="checkbox" name="raw"> Skip app validation (test database constraints)</label>{% endmacro %}

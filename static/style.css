@@ -1,5 +1,7 @@
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
@@ -19,7 +21,8 @@ nav {
   gap: 6px;
 }
 
-nav strong, nav a {
+nav strong,
+nav a {
   color: #f1f5f9;
 }
 
@@ -46,7 +49,8 @@ table {
   margin-bottom: 16px;
 }
 
-th, td {
+th,
+td {
   border: 1px solid #334155;
   padding: 6px 10px;
   text-align: left;
@@ -71,7 +75,8 @@ form {
   margin-right: 8px;
 }
 
-button, select {
+button,
+select {
   font: inherit;
   padding: 6px 12px;
   color: #e2e8f0;
@@ -95,7 +100,9 @@ input {
   border-radius: 4px;
 }
 
-input:focus, select:focus, button:focus {
+input:focus,
+select:focus,
+button:focus {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
 }
@@ -115,19 +122,6 @@ input:focus, select:focus, button:focus {
   border-color: #ef4444;
 }
 
-@media (max-width: 700px) {
-  body {
-    display: block;
-  }
-
-  nav {
-    width: auto;
-    min-height: 0;
-    flex-flow: row wrap;
-    gap: 12px;
-  }
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -142,4 +136,52 @@ input:focus, select:focus, button:focus {
   width: 100%;
   font: inherit;
   padding: 5px;
+}
+
+/* ----------------------------------------
+   FORM FIELD LABELS AND DATABASE COLUMN NAMES
+---------------------------------------- */
+
+.field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 5px;
+  font-weight: 500;
+}
+
+.db-field-name {
+  display: inline-block;
+  color: #7dd3fc;
+  background: #172f40;
+  border: 1px solid #28516a;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: Consolas, monospace;
+  font-weight: normal;
+  line-height: 1.5;
+}
+
+/* ----------------------------------------
+   RESPONSIVE LAYOUT
+---------------------------------------- */
+
+@media (max-width: 700px) {
+  body {
+    display: block;
+  }
+
+  nav {
+    width: auto;
+    min-height: 0;
+    flex-flow: row wrap;
+    gap: 12px;
+  }
+
+  main {
+    padding: 16px;
+  }
 }

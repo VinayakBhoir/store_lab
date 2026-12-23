@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_forms.html" import label_text %}
 {% block content %}
 {% macro tests() %}<label><input type="checkbox" name="raw"> Skip app validation</label> <label><input type="checkbox" name="fail"> Simulate failure</label>{% endmacro %}
 <h1>{{ o.po_number }}: {{ o.status }}</h1>
@@ -9,11 +10,11 @@
 
 <h2>Order lines and receiving</h2>
 <form method="post" action="{{ url_for('purchases.act', pid=o.po_id, action='receive') }}">
-<div class="scroll"><table><tr><th>SKU</th><th>Product</th><th>Ordered</th><th>Price</th><th>Line total</th><th>Received</th><th>Receive now</th><th>Reject</th></tr>
+<div class="scroll"><table><tr><th>SKU</th><th>Product</th><th>Ordered</th><th>Price</th><th>Line total</th><th>Received</th><th>Receive now <code class="db-field-name">goods_receipt_items.received_qty</code></th><th>Reject <code class="db-field-name">goods_receipt_items.rejected_qty</code></th></tr>
 {% for x in lines %}<tr><td>{{ x.sku }}</td><td>{{ x.product_name }}</td><td>{{ x.ordered_qty }}</td><td>{{ x.expected_unit_cost_paise | rupees }}</td><td>{{ (x.ordered_qty * x.expected_unit_cost_paise) | rupees }}</td><td>{{ x.received }}</td>
 <td><input name="recv_{{ x.po_item_id }}" size="5"></td><td><input name="rej_{{ x.po_item_id }}" size="5"></td></tr>{% endfor %}
 </table></div>
-<label>Notes (required for rejections) <input name="notes"></label> {{ tests() }} <button>Receive goods</button>
+<label>{{ label_text("Notes (required for rejections)", "goods_receipts.notes / goods_receipt_items.rejection_reason") }}<input name="notes"></label> {{ tests() }} <button>Receive goods</button>
 </form>
 
 <h2>Goods receipts</h2>
@@ -22,8 +23,8 @@
 <form method="post" action="{{ url_for('purchases.act', pid=o.po_id, action='invoice') }}">
 <input type="hidden" name="grn_id" value="{{ g.grn_id }}">
 <ul>{% for x in items %}<li>{{ x.sku }}: accepted {{ x.received_qty }}, rejected {{ x.rejected_qty }}
-{% if x.received_qty %}<label>GST % <input name="gst_{{ x.variant_id }}" size="4" value="18"></label>{% endif %}</li>{% endfor %}</ul>
-<label>Supplier invoice number <input name="invoice_no"></label> {{ tests() }} <button>Record invoice</button>
+{% if x.received_qty %}<label>GST % <code class="db-field-name">purchase_invoice_items.gst_rate_bps</code> <input name="gst_{{ x.variant_id }}" size="4" value="18"></label>{% endif %}</li>{% endfor %}</ul>
+<label>{{ label_text("Supplier invoice number", "purchase_invoices.supplier_invoice_no") }}<input name="invoice_no"></label> {{ tests() }} <button>Record invoice</button>
 </form>
 {% else %}<p>Nothing received yet.</p>{% endfor %}
 
@@ -32,8 +33,8 @@
 <h3>{{ i.supplier_invoice_no }}: total {{ i.grand_total_paise | rupees }} (tax {{ i.tax_paise | rupees }}), {{ i.payment_status }}</h3>
 <form method="post" action="{{ url_for('purchases.act', pid=o.po_id, action='return') }}">
 <input type="hidden" name="invoice_id" value="{{ i.purchase_invoice_id }}">
-{% for x in items %}<p>{{ x.product_name_snapshot }}, invoiced {{ x.qty }}. <label>Return <input name="ret_{{ x.purchase_item_id }}" size="5"></label></p>{% endfor %}
-<label>Reason <input name="reason"></label> {{ tests() }} <button>Return to supplier</button>
+{% for x in items %}<p>{{ x.product_name_snapshot }}, invoiced {{ x.qty }}. <label>Return <code class="db-field-name">purchase_return_items.qty</code> <input name="ret_{{ x.purchase_item_id }}" size="5"></label></p>{% endfor %}
+<label>{{ label_text("Reason", "purchase_returns.reason") }}<input name="reason"></label> {{ tests() }} <button>Return to supplier</button>
 </form>
 {% for r in returns %}<p>{{ r.debit_note_no }}: {{ r.total_paise | rupees }}, {{ r.reason }}</p>{% endfor %}
 {% else %}<p>No invoices yet.</p>{% endfor %}

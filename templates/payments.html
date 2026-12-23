@@ -1,17 +1,19 @@
 {% extends "base.html" %}
+{% from "_forms.html" import label_text %}
 {% block content %}
 <h1>Payments</h1>
 {% if not methods %}<p>No payment methods yet. Add payment seed data on the <a href="{{ url_for('sales.index') }}">Sales</a> page.</p>{% endif %}
 {% for kind, title, rows, history in sections %}
+{% set table = "receipts" if kind == "customer" else "supplier_payments" %}
 <h2>{{ title }}</h2>
 {% if rows %}<div class="scroll"><table><tr><th>Invoice</th><th>Party</th><th>Payable</th><th>Paid</th><th>Balance</th><th>Stored status</th><th>Matches payments</th></tr>
 {% for x in rows %}<tr><td>{{ x.number }}</td><td>{{ x.party }}</td><td>{{ x.total | rupees }}</td><td>{{ x.paid | rupees }}</td><td>{{ x.due | rupees }}</td><td>{{ x.stored }}</td><td>{{ "Yes" if x.stored == x.expected else "NO" }}</td></tr>{% endfor %}
 </table></div>{% else %}<p>No invoices yet.</p>{% endif %}
 <form method="post" action="{{ url_for('payments.create', kind=kind) }}" class="grid">
-  <label>Invoice<select name="invoice_id"><option value="">Choose</option>{% for x in rows %}<option value="{{ x.id }}">{{ x.number }} ({{ x.party }}, balance {{ x.due | rupees }})</option>{% endfor %}<option value="missing-id">Nonexistent invoice (test)</option></select></label>
-  <label>Method<select name="method">{% for m in methods %}<option value="{{ m.payment_method_id }}">{{ m.method_name }}</option>{% endfor %}</select></label>
-  <label>Amount (₹)<input name="amount"></label>
-  <label>Reference<input name="reference"></label>
+  <label>{{ label_text("Invoice", "payment_allocations.target_id") }}<select name="invoice_id"><option value="">Choose</option>{% for x in rows %}<option value="{{ x.id }}">{{ x.number }} ({{ x.party }}, balance {{ x.due | rupees }})</option>{% endfor %}<option value="missing-id">Nonexistent invoice (test)</option></select></label>
+  <label>{{ label_text("Method", table ~ ".payment_method_id") }}<select name="method">{% for m in methods %}<option value="{{ m.payment_method_id }}">{{ m.method_name }}</option>{% endfor %}</select></label>
+  <label>{{ label_text("Amount (₹)", table ~ ".amount_paise") }}<input name="amount"></label>
+  <label>{{ label_text("Reference", table ~ ".reference_no") }}<input name="reference"></label>
   <label><input type="checkbox" name="raw"> Skip app validation</label>
   <label><input type="checkbox" name="fail"> Simulate failure</label>
   <button>Record payment</button>

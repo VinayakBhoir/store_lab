@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_customer.html" as ui %}
+{% from "_forms.html" import label_text %}
 {% block content %}
 <h1>{{ c.customer_name }}</h1>
 <form method="post" class="grid">{{ ui.fields(c) }}<button>Save customer</button></form>
@@ -8,9 +9,9 @@
 {% for a in addresses %}<form method="post" action="{{ url_for('customers.remove', cid=c.customer_id) }}"><input type="hidden" name="address_id" value="{{ a.address_id }}">
 {{ a.address_type }}: {{ a.line1 }}, {{ a.city }}, {{ a.state }} {{ a.postal_code or "" }} {% if a.is_default %}(default){% endif %} <button>Delete address</button></form><br>{% else %}<p>No addresses yet.</p>{% endfor %}
 <form method="post" action="{{ url_for('customers.address', cid=c.customer_id) }}" class="grid">
-  <label>Type<select name="address_type"><option>BILLING</option><option>SHIPPING</option><option>BOTH</option></select></label>
-  {% for key, label in [("line1","Line 1"),("line2","Line 2"),("city","City"),("state","State"),("state_code","State code"),("postal_code","PIN code")] %}<label>{{ label }}<input name="{{ key }}"></label>{% endfor %}
-  <label><input type="checkbox" name="is_default"> Default</label>
+  <label>{{ label_text("Type", "party_addresses.address_type") }}<select name="address_type"><option>BILLING</option><option>SHIPPING</option><option>BOTH</option></select></label>
+  {% for key, label in [("line1","Line 1"),("line2","Line 2"),("city","City"),("state","State"),("state_code","State code"),("postal_code","PIN code")] %}<label>{{ label_text(label, "party_addresses." ~ key) }}<input name="{{ key }}"></label>{% endfor %}
+  <label><input type="checkbox" name="is_default"> Default <code class="db-field-name">party_addresses.is_default</code></label>
   <label><input type="checkbox" name="raw"> Skip app validation</label>
   <button>Add address</button>
 </form>

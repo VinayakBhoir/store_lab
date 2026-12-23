@@ -1,21 +1,24 @@
-{% macro fields(name, code, description, status) %}
+{% from "_forms.html" import label_text %}
+
+{% macro fields(name, code, description, status, kind="category") %}
+{% set table = "categories" if kind == "category" else "subcategories" %}
 <label>
-    Name
+    {{ label_text("Name", table ~ "." ~ kind ~ "_name") }}
     <input type="text" name="name" value="{{ name or '' }}" required>
 </label>
 
 <label>
-    Code
+    {{ label_text("Code", table ~ "." ~ kind ~ "_code") }}
     <input type="text" name="code" value="{{ code or '' }}" required>
 </label>
 
 <label>
-    Description
+    {{ label_text("Description", table ~ ".description") }}
     <input type="text" name="description" value="{{ description or '' }}">
 </label>
 
 <label>
-    Status
+    {{ label_text("Status", table ~ ".status") }}
     <select name="status">
         <option value="ACTIVE" {% if status != "INACTIVE" %}selected{% endif %}>Active</option>
         <option value="INACTIVE" {% if status == "INACTIVE" %}selected{% endif %}>Inactive</option>

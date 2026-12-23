@@ -1,21 +1,23 @@
 {% extends "base.html" %}
+{% from "_forms.html" import label_text %}
 {% block content %}
 <h1>Purchases</h1>
-<form class="grid"><label>Status<select name="status"><option value="">All</option>{% for x in ["DRAFT","ORDERED","PARTIALLY_RECEIVED","RECEIVED","CANCELLED"] %}<option {% if x == status %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></label><button>Filter</button></form>
+<form class="grid"><label>{{ label_text("Status", "purchase_orders.status") }}<select name="status"><option value="">All</option>{% for x in ["DRAFT","ORDERED","PARTIALLY_RECEIVED","RECEIVED","CANCELLED"] %}<option {% if x == status %}selected{% endif %}>{{ x }}</option>{% endfor %}</select></label><button>Filter</button></form>
 {% if rows %}<div class="scroll"><table><tr><th>PO</th><th>Date</th><th>Supplier</th><th>Total</th><th>Status</th></tr>
 {% for r in rows %}<tr><td><a href="{{ url_for('purchases.detail', pid=r.po_id) }}">{{ r.po_number }}</a></td><td>{{ r.order_date }}</td><td>{{ r.supplier_name }}</td><td>{{ r.total | rupees }}</td><td>{{ r.status }}</td></tr>{% endfor %}
 </table></div>{% else %}<p>No purchase orders yet.</p>{% endif %}
 <h2>Create purchase order</h2>
 <form method="post">
 <div class="grid">
-<label>Supplier<select name="supplier_id"><option value="">Choose</option>{% for s in suppliers %}<option value="{{ s.supplier_id }}">{{ s.supplier_name }}</option>{% endfor %}</select></label>
-<label>PO number (blank = automatic)<input name="po_number"></label>
-<label>Expected date<input name="expected_date" type="date"></label>
-<label>Notes<input name="notes"></label>
+<label>{{ label_text("Supplier", "purchase_orders.supplier_id") }}<select name="supplier_id"><option value="">Choose</option>{% for s in suppliers %}<option value="{{ s.supplier_id }}">{{ s.supplier_name }}</option>{% endfor %}</select></label>
+<label>{{ label_text("PO number (blank = automatic)", "purchase_orders.po_number") }}<input name="po_number"></label>
+<label>{{ label_text("Expected date", "purchase_orders.expected_date") }}<input name="expected_date" type="date"></label>
+<label>{{ label_text("Notes", "purchase_orders.notes") }}<input name="notes"></label>
 </div>
 {% for n in range(5) %}<div class="grid">
-<label>Product<select name="variant"><option value="">None</option>{% for v in variants %}<option value="{{ v.variant_id }}">{{ v.sku }} ({{ v.product_name }})</option>{% endfor %}</select></label>
-<label>Quantity<input name="qty"></label><label>Purchase price (₹)<input name="cost"></label>
+<label>{{ label_text("Product", "purchase_order_items.variant_id") }}<select name="variant"><option value="">None</option>{% for v in variants %}<option value="{{ v.variant_id }}">{{ v.sku }} ({{ v.product_name }})</option>{% endfor %}</select></label>
+<label>{{ label_text("Quantity", "purchase_order_items.ordered_qty") }}<input name="qty"></label>
+<label>{{ label_text("Purchase price (₹)", "purchase_order_items.expected_unit_cost_paise") }}<input name="cost"></label>
 </div>{% endfor %}
 <label><input type="checkbox" name="raw"> Skip app validation</label>
 <label><input type="checkbox" name="fail"> Simulate failure</label>
